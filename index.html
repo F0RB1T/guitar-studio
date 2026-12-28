@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="一站式吉他和弦转换运动学可视化、调式走向编排、Capo 智能换调、右手节奏爬坡与五大 CAGED 指型音阶互动练习工作台" />
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2318181b'/%3E%3Cpath d='M16 20h32M16 32h32M16 44h32' stroke='%2352525b' stroke-width='2.5' stroke-linecap='round'/%3E%3Ccircle cx='24' cy='20' r='5' fill='%2310b981'/%3E%3Ccircle cx='40' cy='32' r='5' fill='%233b82f6'/%3E%3Ccircle cx='32' cy='44' r='5' fill='%23f59e0b'/%3E%3C/svg%3E" />
+    <title>吉他和弦转换与五大指型实验室 · Guitar Transition & CAGED Studio</title>
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem('guitar-studio:theme:v1') || 'system';
+          var isDark =
+            saved === 'dark' ||
+            (saved === 'system' &&
+              window.matchMedia &&
+              window.matchMedia('(prefers-color-scheme: dark)').matches);
+          if (isDark) document.documentElement.classList.add('dark');
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+  <body class="bg-[#f4f4f5] text-zinc-900 antialiased selection:bg-zinc-900 selection:text-white dark:bg-[#09090b] dark:text-zinc-100 dark:selection:bg-zinc-100 dark:selection:text-zinc-900">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

@@ -1,0 +1,211 @@
+export type WorkspaceTab = 'progression' | 'pair' | 'scales';
+
+export type AnnotationMode = 'finger' | 'note' | 'solfege' | 'interval';
+
+export type ThemePreference = 'system' | 'light' | 'dark';
+
+export type Locale = 'zh-CN' | 'zh-TW' | 'en' | 'ja' | 'ko';
+
+export type FingerId = 1 | 2 | 3 | 4 | 'T';
+
+export type HarmonicFunction = 'tonic' | 'subdominant' | 'dominant' | 'borrowed';
+
+export interface BarreDef {
+  finger: FingerId;
+  fret: number;
+  /** 0 = 6th string (low E), 5 = 1st string (high E) */
+  fromString: number;
+  toString: number;
+}
+
+export interface ChordVoicing {
+  id: string;
+  label: string;
+  shortLabel?: string;
+  /** Length 6: [6弦, 5弦, 4弦, 3弦, 2弦, 1弦]; null = muted (x), 0 = open */
+  frets: (number | null)[];
+  /** Matching finger assignment for fretted notes */
+  fingers: (FingerId | null)[];
+  barres?: BarreDef[];
+  /** Explicit lowest bass string index 0..5 */
+  bassString?: number;
+  tags?: string[];
+  tip?: string;
+}
+
+export type ChordQuality =
+  | 'maj'
+  | 'min'
+  | 'dom7'
+  | 'maj7'
+  | 'min7'
+  | 'dim'
+  | 'm7b5'
+  | 'sus4'
+  | 'sus2'
+  | 'add9'
+  | 'add4';
+
+export interface ChordDef {
+  id: string;
+  name: string;
+  rootPc: number;
+  bassPc?: number;
+  quality: ChordQuality;
+  voicings: ChordVoicing[];
+}
+
+export interface DiatonicChordEntry {
+  degree: string;
+  chordId: string;
+  func: HarmonicFunction;
+  funcLabel: string;
+  isBorrowed?: boolean;
+}
+
+export interface KeyModeDef {
+  id: string;
+  name: string;
+  shortName: string;
+  tonicPc: number;
+  /** Relative major pitch class for movable-Do (首调简谱) */
+  majorRootPc: number;
+  mode: 'major' | 'minor';
+  preferFlats: boolean;
+  openPlayability: number;
+  diatonic: DiatonicChordEntry[];
+}
+
+export interface ConcertKeyDef {
+  id: string;
+  name: string;
+  shortName: string;
+  tonicPc: number;
+  mode: 'major' | 'minor';
+  preferFlats: boolean;
+  isHardKey?: boolean;
+}
+
+export interface ProgressionTemplate {
+  id: string;
+  name: string;
+  numerals: string;
+  description: string;
+  mode: 'major' | 'minor';
+  /** Resolver receives KeyModeDef and returns chord ids + degree labels */
+  build: (keyId: string) => { chordId: string; degree: string }[];
+}
+
+export interface ProgressionSlot {
+  uid: string;
+  chordId: string;
+  voicingIdx: number;
+  degree?: string;
+  func?: HarmonicFunction;
+}
+
+export interface SavedPlaylist {
+  id: string;
+  name: string;
+  description?: string;
+  keyId: string;
+  capoFret: number;
+  bpm: number;
+  slots: { chordId: string; voicingIdx: number; degree?: string }[];
+  builtIn?: boolean;
+  createdAt: number;
+}
+
+export type FingerActionType = 'anchor' | 'slide' | 'jump' | 'lift' | 'place';
+
+export interface FingerPosition {
+  stringIdx: number;
+  fret: number;
+  isBarre?: boolean;
+  barreFromString?: number;
+  barreToString?: number;
+}
+
+export type FingerActionKey =
+  | 'anchorKeep'
+  | 'anchorAdjust'
+  | 'slide'
+  | 'jump'
+  | 'lift'
+  | 'place'
+  | 'cross';
+
+export interface FingerTransitionDetail {
+  finger: FingerId;
+  action: FingerActionType;
+  actionKey: FingerActionKey;
+  actionLabel: string;
+  fromPos: FingerPosition | null;
+  toPos: FingerPosition | null;
+  distance: number;
+  isCrossed?: boolean;
+}
+
+export interface TransitionAnalysis {
+  score: number;
+  anchorCount: number;
+  slideCount: number;
+  jumpCount: number;
+  totalDistance: number;
+  hasCrossOver: boolean;
+  isParallelSlide: boolean;
+  barreChanges: number;
+  coachTip: string;
+  fingerDetails: FingerTransitionDetail[];
+}
+
+export type PickDirection = 'D' | 'U' | 'rest';
+export type PickingRule = 'economy' | 'alternate';
+export type PluckTarget = 'bass' | 1 | 2 | 3 | 4 | 5 | 6;
+
+export interface RhythmStep {
+  label: string;
+  type: 'strum' | 'pluck' | 'mute' | 'rest';
+  economyDir: PickDirection;
+  alternateDir: PickDirection;
+  /** For single-string pluck steps: 'bass' or guitar string number 1..6 */
+  pluckTarget?: PluckTarget;
+  /** For simultaneous multi-string pinch/dyad pluck steps (e.g. strings 1 & 2 together) */
+  pluckTargets?: PluckTarget[];
+  accent?: boolean;
+  strumRange?: 'full' | 'low' | 'high';
+}
+
+export interface RhythmPattern {
+  id: string;
+  category: 'strum' | 'pluck';
+  name: string;
+  subtitle: string;
+  timeSignature: '4/4' | '3/4' | '6/8';
+  stepsPerBar: number;
+  stepsPerBeat: number;
+  steps: RhythmStep[];
+}
+
+export interface SpeedTrainerConfig {
+  enabled: boolean;
+  startBpm: number;
+  targetBpm: number;
+  everyLoops: number;
+  increment: number;
+}
+
+export type ScaleType = 'major' | 'pentatonic' | 'blues';
+export type CagedShapeId = 'mi' | 'sol' | 'la' | 'si' | 're';
+export type ScalePracticeModule = 'scale' | 'thirds' | 'blind' | 'improv';
+
+export interface ScaleNotePoint {
+  stringIdx: number; // 0..5 (6th..1st)
+  fret: number;      // 0..15
+  midi: number;
+  pc: number;
+  degreeSemi: number; // 0..11 relative to majorRootPc
+  isBlueNote?: boolean;
+  isChordOutline?: boolean;
+  chordToneRole?: 'root' | 'third' | 'fifth';
+}

@@ -1,0 +1,814 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type {
+  AnnotationMode,
+  CagedShapeId,
+  HarmonicFunction,
+  PickingRule,
+  ProgressionSlot,
+  SavedPlaylist,
+  ScaleType,
+  SpeedTrainerConfig,
+  ThemePreference,
+  WorkspaceTab,
+} from './types';
+import { CHORD_DB } from './data/chords';
+import {
+  BUILT_IN_PLAYLISTS,
+  inferChordDegreeInKey,
+  KEY_MODE_DB,
+  PROGRESSION_TEMPLATES,
+} from './data/keysAndModes';
+import { shouldUseFlatsForConcertKey } from './data/musicTheory';
+import { RHYTHM_PATTERNS } from './data/rhythms';
+import { audioEngine } from './engine/audioEngine';
+import { analyzeTransition, optimizeProgressionCircularDP } from './engine/kinematics';
+import { HeaderBar } from './components/HeaderBar';
+import { CapoPanel } from './components/CapoPanel';
+import { ProgressionView } from './components/ProgressionView';
+import { PairView } from './components/PairView';
+import { DynamicFretboard } from './components/DynamicFretboard';
+import { BreakdownPanel } from './components/BreakdownPanel';
+import { RhythmTrainer } from './components/RhythmTrainer';
+import { ScalesStudio } from './components/ScalesStudio';
+import { useI18n } from './i18n/context';
+
+const STORAGE_KEY_PLAYLISTS = 'guitar-studio:playlists:v1';
+const STORAGE_KEY_THEME = 'guitar-studio:theme:v1';
+
+function loadThemePreference(): ThemePreference {
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY_THEME);
+    if (raw === 'light' || raw === 'dark' || raw === 'system') return raw;
+  } catch {
+    // Ignore storage errors
+  }
+  return 'system';
+}
+
+function saveThemePreference(pref: ThemePreference): void {
+  try {
+    window.localStorage.setItem(STORAGE_KEY_THEME, pref);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function loadUserPlaylists(): SavedPlaylist[] {
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY_PLAYLISTS);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (item): item is SavedPlaylist =>
+        Boolean(item && typeof item.id === 'string' && Array.isArray(item.slots))
+    );
+  } catch {
+    return [];
+  }
+}
+
+function saveUserPlaylists(list: SavedPlaylist[]): void {
+  try {
+    window.localStorage.setItem(STORAGE_KEY_PLAYLISTS, JSON.stringify(list));
+  } catch {
+    // Ignore storage quota or private browsing errors
+  }
+}
+
+function buildSlotsFromTemplate(keyId: string, templateId: string): ProgressionSlot[] {
+  const keyDef = KEY_MODE_DB[keyId] ?? KEY_MODE_DB.C;
+  const tpl =
+    PROGRESSION_TEMPLATES.find((t) => t.id === templateId && t.mode === keyDef.mode) ??
+    PROGRESSION_TEMPLATES.find((t) => t.mode === keyDef.mode)!;
+
+  return tpl.build(keyDef.id).map((item, idx) => {
+    const inferred = inferChordDegreeInKey(item.chordId, keyDef);
+    return {
+      uid: `slot-${keyDef.id}-${idx}-${item.chordId}-${Math.random().toString(36).slice(2, 6)}`,
+      chordId: item.chordId,
+      voicingIdx: 0,
+      degree: item.degree || inferred.degree,
+      func: inferred.func,
+    };
+  });
+}
+
+export function App() {
+  const { t } = useI18n();
+  // Theme Preference State (System / Light / Dark)
+  const [themePreference, setThemePreference] = useState<ThemePreference>(() =>
+    loadThemePreference()
+  );
+  const [resolvedDark, setResolvedDark] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    const pref = loadThemePreference();
+    return (
+      pref === 'dark' ||
+      (pref === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches)
+    );
+  });
+
+  useEffect(() => {
+    saveThemePreference(themePreference);
+    const root = document.documentElement;
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+
+    const applyTheme = () => {
+      const isDark =
+        themePreference === 'dark' ||
+        (themePreference === 'system' && mq.matches);
+      root.classList.toggle('dark', isDark);
+      setResolvedDark(isDark);
+    };
+
+    applyTheme();
+    if (themePreference === 'system') {
+      mq.addEventListener('change', applyTheme);
+      return () => mq.removeEventListener('change', applyTheme);
+    }
+    return undefined;
+  }, [themePreference]);
+
+  // Global Navigation & Annotation State
+  const [activeTab, setActiveTab] = useState<WorkspaceTab>('progression');
+  const [annotationMode, setAnnotationMode] = useState<AnnotationMode>('finger');
+
+  // Key & Capo State (shared between Progression & Pair workspaces)
+  const [keyId, setKeyId] = useState<string>('C');
+  const [capoFret, setCapoFret] = useState<number>(0);
+
+  // Progression Workspace State
+  const [slots, setSlots] = useState<ProgressionSlot[]>(() =>
+    buildSlotsFromTemplate('C', 'maj-15764')
+  );
+  const [activeBridgeIdx, setActiveBridgeIdx] = useState<number>(0);
+  const [userPlaylists, setUserPlaylists] = useState<SavedPlaylist[]>(() => loadUserPlaylists());
+
+  // Pair Workspace State
+  const [pairFromChordId, setPairFromChordId] = useState<string>('D');
+  const [pairFromVoicingIdx, setPairFromVoicingIdx] = useState<number>(1);
+  const [pairToChordId, setPairToChordId] = useState<string>('Dm');
+  const [pairToVoicingIdx, setPairToVoicingIdx] = useState<number>(1);
+
+  // Dynamic Fretboard Animation State
+  const [progress, setProgress] = useState<number>(0);
+  const [slowMotion, setSlowMotion] = useState<boolean>(false);
+  const [isAnimatingOnce, setIsAnimatingOnce] = useState<boolean>(false);
+  const [activeStrings, setActiveStrings] = useState<number[]>([]);
+
+  // Rhythm Trainer & Speed Trainer State
+  const [patternId, setPatternId] = useState<string>('folk-universal');
+  const [pickingRule, setPickingRule] = useState<PickingRule>('economy');
+  const [bpm, setBpm] = useState<number>(84);
+  const [metronomeOn, setMetronomeOn] = useState<boolean>(true);
+  const [isLoopPlaying, setIsLoopPlaying] = useState<boolean>(false);
+  const [currentStepIdx, setCurrentStepIdx] = useState<number>(0);
+  const [playingSlotIdx, setPlayingSlotIdx] = useState<number | null>(null);
+  const [prepWarning, setPrepWarning] = useState<boolean>(false);
+  const [completedLoops, setCompletedLoops] = useState<number>(0);
+  const [speedConfig, setSpeedConfig] = useState<SpeedTrainerConfig>({
+    enabled: false,
+    startBpm: 72,
+    targetBpm: 112,
+    everyLoops: 2,
+    increment: 6,
+  });
+
+  // Preserved Scales Workspace selections (audio/timers stay strictly isolated inside ScalesStudio)
+  const [scaleMajorRootPc, setScaleMajorRootPc] = useState<number>(0);
+  const [scaleShapeId, setScaleShapeId] = useState<CagedShapeId>('mi');
+  const [scaleType, setScaleType] = useState<ScaleType>('major');
+
+  // Animation RAF & Timer Refs
+  const animRafRef = useRef<number | null>(null);
+  const stringGlowTimeoutRef = useRef<number | null>(null);
+
+  const keyDef = KEY_MODE_DB[keyId] ?? KEY_MODE_DB.C;
+  const preferFlatsConcert = shouldUseFlatsForConcertKey(
+    keyDef.tonicPc + capoFret,
+    keyDef.mode
+  );
+
+  // Circular DP optimization for the current progression
+  const dpResult = useMemo(() => optimizeProgressionCircularDP(slots), [slots]);
+
+  // Determine active From/To chord & voicing displayed on DynamicFretboard + BreakdownPanel
+  const safeBridgeIdx = slots.length > 0 ? Math.min(activeBridgeIdx, slots.length - 1) : 0;
+
+  const activePair = useMemo(() => {
+    if (activeTab === 'pair') {
+      const fc = CHORD_DB[pairFromChordId] ?? CHORD_DB.D;
+      const tc = CHORD_DB[pairToChordId] ?? CHORD_DB.Dm;
+      const fv = fc.voicings[pairFromVoicingIdx] ?? fc.voicings[0];
+      const tv = tc.voicings[pairToVoicingIdx] ?? tc.voicings[0];
+      return { fromChord: fc, fromVoicing: fv, toChord: tc, toVoicing: tv };
+    }
+
+    const fromSlot = slots[safeBridgeIdx] ?? slots[0];
+    const toSlot = slots[(safeBridgeIdx + 1) % slots.length] ?? fromSlot;
+    const fc = CHORD_DB[fromSlot?.chordId] ?? CHORD_DB.C;
+    const tc = CHORD_DB[toSlot?.chordId] ?? CHORD_DB.G;
+    const fv = fc.voicings[fromSlot?.voicingIdx ?? 0] ?? fc.voicings[0];
+    const tv = tc.voicings[toSlot?.voicingIdx ?? 0] ?? tc.voicings[0];
+    return { fromChord: fc, fromVoicing: fv, toChord: tc, toVoicing: tv };
+  }, [
+    activeTab,
+    pairFromChordId,
+    pairFromVoicingIdx,
+    pairToChordId,
+    pairToVoicingIdx,
+    slots,
+    safeBridgeIdx,
+  ]);
+
+  const activeAnalysis = useMemo(
+    () => analyzeTransition(activePair.fromVoicing, activePair.toVoicing),
+    [activePair.fromVoicing, activePair.toVoicing]
+  );
+
+  const cancelSingleAnim = useCallback(() => {
+    if (animRafRef.current !== null) {
+      window.cancelAnimationFrame(animRafRef.current);
+      animRafRef.current = null;
+    }
+    setIsAnimatingOnce(false);
+  }, []);
+
+  const triggerSmoothTransition = useCallback(
+    (fromVal: number, toVal: number, durationMs: number, onComplete?: () => void) => {
+      cancelSingleAnim();
+      const startTime = performance.now();
+      const stepFrame = (now: number) => {
+        const t = Math.min(1, (now - startTime) / durationMs);
+        setProgress(fromVal + (toVal - fromVal) * t);
+        if (t < 1) {
+          animRafRef.current = window.requestAnimationFrame(stepFrame);
+        } else {
+          animRafRef.current = null;
+          onComplete?.();
+        }
+      };
+      animRafRef.current = window.requestAnimationFrame(stepFrame);
+    },
+    [cancelSingleAnim]
+  );
+
+  const flashStrings = useCallback((strings: number[]) => {
+    if (stringGlowTimeoutRef.current !== null) {
+      window.clearTimeout(stringGlowTimeoutRef.current);
+    }
+    setActiveStrings(strings);
+    stringGlowTimeoutRef.current = window.setTimeout(() => {
+      setActiveStrings([]);
+    }, 220);
+  }, []);
+
+  // Stop all playback cleanly when switching Workspace Tab (Audio State Isolation)
+  const stopLoopPlayback = useCallback(() => {
+    setIsLoopPlaying(false);
+    setPlayingSlotIdx(null);
+    setPrepWarning(false);
+    setCurrentStepIdx(0);
+    setActiveStrings([]);
+    cancelSingleAnim();
+  }, [cancelSingleAnim]);
+
+  const handleTabChange = (nextTab: WorkspaceTab) => {
+    if (nextTab === activeTab) return;
+    stopLoopPlayback();
+    audioEngine.stopDronePad(true);
+    setProgress(0);
+    setActiveTab(nextTab);
+  };
+
+  // Single-shot transition demonstration
+  const handlePlayOnce = () => {
+    stopLoopPlayback();
+    setIsAnimatingOnce(true);
+    setProgress(0);
+    audioEngine.strumChord(activePair.fromVoicing, capoFret, { direction: 'D', accent: true });
+    const duration = slowMotion ? 1900 : 950;
+    window.setTimeout(() => {
+      triggerSmoothTransition(0, 1, duration, () => {
+        setIsAnimatingOnce(false);
+        audioEngine.strumChord(activePair.toVoicing, capoFret, { direction: 'D', accent: true });
+      });
+    }, 280);
+  };
+
+  // Refs for live rhythm loop scheduler
+  const loopStateRef = useRef({
+    barChordIdx: 0,
+    stepInBar: 0,
+    loopsDone: 0,
+  });
+
+  const liveRefs = useRef({
+    activeTab,
+    slots,
+    pairFromChordId,
+    pairFromVoicingIdx,
+    pairToChordId,
+    pairToVoicingIdx,
+    capoFret,
+    pickingRule,
+    metronomeOn,
+    speedConfig,
+    bpm,
+  });
+  liveRefs.current = {
+    activeTab,
+    slots,
+    pairFromChordId,
+    pairFromVoicingIdx,
+    pairToChordId,
+    pairToVoicingIdx,
+    capoFret,
+    pickingRule,
+    metronomeOn,
+    speedConfig,
+    bpm,
+  };
+
+  // Rhythm + Speed Trainer Loop Effect
+  useEffect(() => {
+    if (!isLoopPlaying || activeTab === 'scales') return;
+
+    const pattern = RHYTHM_PATTERNS.find((p) => p.id === patternId) ?? RHYTHM_PATTERNS[0];
+    const stepMs = (60 / bpm / pattern.stepsPerBeat) * 1000;
+
+    const tick = () => {
+      const ref = liveRefs.current;
+      const isPairMode = ref.activeTab === 'pair';
+      const totalChordsInLoop = isPairMode ? 2 : Math.max(1, ref.slots.length);
+
+      const chordIdx = loopStateRef.current.barChordIdx % totalChordsInLoop;
+      const stepIdx = loopStateRef.current.stepInBar % pattern.steps.length;
+      const step = pattern.steps[stepIdx];
+
+      setCurrentStepIdx(stepIdx);
+
+      // Determine active voicing for this bar
+      let curVoicing = CHORD_DB.C.voicings[0];
+      if (isPairMode) {
+        const cId = chordIdx === 0 ? ref.pairFromChordId : ref.pairToChordId;
+        const vIdx = chordIdx === 0 ? ref.pairFromVoicingIdx : ref.pairToVoicingIdx;
+        const cDef = CHORD_DB[cId] ?? CHORD_DB.D;
+        curVoicing = cDef.voicings[vIdx] ?? cDef.voicings[0];
+        if (stepIdx === 0) {
+          setProgress(chordIdx === 0 ? 0 : 1);
+        }
+      } else {
+        const slot = ref.slots[chordIdx] ?? ref.slots[0];
+        const cDef = CHORD_DB[slot.chordId] ?? CHORD_DB.C;
+        curVoicing = cDef.voicings[slot.voicingIdx] ?? cDef.voicings[0];
+        setPlayingSlotIdx(chordIdx);
+        if (stepIdx === 0) {
+          setActiveBridgeIdx(chordIdx);
+          setProgress(0);
+        }
+      }
+
+      // Trigger metronome on beat boundaries
+      if (ref.metronomeOn && stepIdx % pattern.stepsPerBeat === 0) {
+        audioEngine.playClick(stepIdx === 0);
+      }
+
+      // Play guitar audio + light up SVG fretboard strings
+      const pickDir = ref.pickingRule === 'economy' ? step.economyDir : step.alternateDir;
+      if (step.type === 'strum' && pickDir !== 'rest') {
+        const strummed = audioEngine.strumChord(curVoicing, ref.capoFret, {
+          direction: pickDir,
+          range: step.strumRange ?? 'full',
+          accent: step.accent,
+          spreadMs: 16,
+        });
+        flashStrings(strummed);
+      } else if (step.type === 'mute') {
+        audioEngine.playMutedChunk(step.accent ?? true);
+        flashStrings([0, 1, 2, 3, 4, 5].filter((s) => curVoicing.frets[s] !== null));
+      } else if (step.type === 'pluck') {
+        if (step.pluckTargets && step.pluckTargets.length > 0) {
+          const played = audioEngine.pluckVoicingStrings(
+            curVoicing,
+            ref.capoFret,
+            step.pluckTargets,
+            step.accent
+          );
+          if (played.length > 0) flashStrings(played);
+        } else if (step.pluckTarget) {
+          const pluckedStr = audioEngine.pluckVoicingString(
+            curVoicing,
+            ref.capoFret,
+            step.pluckTarget,
+            step.accent
+          );
+          if (pluckedStr !== null) {
+            flashStrings([pluckedStr]);
+          }
+        }
+      }
+
+      // Final beat preparation warning + advance finger animation into the upcoming chord
+      const prepStartStep = Math.max(0, pattern.steps.length - pattern.stepsPerBeat);
+      if (stepIdx >= prepStartStep) {
+        setPrepWarning(true);
+        if (stepIdx === prepStartStep) {
+          const animDuration = Math.max(180, stepMs * pattern.stepsPerBeat * 0.92);
+          if (isPairMode) {
+            triggerSmoothTransition(chordIdx === 0 ? 0 : 1, chordIdx === 0 ? 1 : 0, animDuration);
+          } else {
+            triggerSmoothTransition(0, 1, animDuration);
+          }
+        }
+      } else {
+        setPrepWarning(false);
+      }
+
+      // Advance step & bar counters
+      const nextStep = stepIdx + 1;
+      if (nextStep >= pattern.steps.length) {
+        loopStateRef.current.stepInBar = 0;
+        const nextChord = chordIdx + 1;
+        if (nextChord >= totalChordsInLoop) {
+          loopStateRef.current.barChordIdx = 0;
+          loopStateRef.current.loopsDone += 1;
+          const done = loopStateRef.current.loopsDone;
+          setCompletedLoops(done);
+
+          // Speed Trainer ramp-up
+          if (
+            ref.speedConfig.enabled &&
+            done % ref.speedConfig.everyLoops === 0 &&
+            ref.bpm < ref.speedConfig.targetBpm
+          ) {
+            setBpm((cur) => Math.min(ref.speedConfig.targetBpm, cur + ref.speedConfig.increment));
+          }
+        } else {
+          loopStateRef.current.barChordIdx = nextChord;
+        }
+      } else {
+        loopStateRef.current.stepInBar = nextStep;
+      }
+    };
+
+    tick();
+    const intervalId = window.setInterval(tick, stepMs);
+    return () => window.clearInterval(intervalId);
+  }, [isLoopPlaying, activeTab, patternId, bpm, flashStrings, triggerSmoothTransition]);
+
+  const handleToggleLoop = () => {
+    if (isLoopPlaying) {
+      stopLoopPlayback();
+      return;
+    }
+    cancelSingleAnim();
+    loopStateRef.current = { barChordIdx: 0, stepInBar: 0, loopsDone: 0 };
+    setCompletedLoops(0);
+    if (speedConfig.enabled) {
+      setBpm(speedConfig.startBpm);
+    }
+    setIsLoopPlaying(true);
+  };
+
+  // Progression Handlers
+  const handleKeyChange = (nextKeyId: string) => {
+    stopLoopPlayback();
+    setKeyId(nextKeyId);
+    const nextKey = KEY_MODE_DB[nextKeyId] ?? KEY_MODE_DB.C;
+    const defaultTpl = nextKey.mode === 'major' ? 'maj-15764' : 'min-1637';
+    setSlots(buildSlotsFromTemplate(nextKeyId, defaultTpl));
+    setActiveBridgeIdx(0);
+    setProgress(0);
+  };
+
+  const handleApplyCapoPlan = (nextFingeredKeyId: string, nextCapoFret: number) => {
+    setCapoFret(nextCapoFret);
+    if (nextFingeredKeyId !== keyId) {
+      handleKeyChange(nextFingeredKeyId);
+    }
+  };
+
+  const handleAddChordToQueue = (
+    chordId: string,
+    degree?: string,
+    func?: HarmonicFunction
+  ) => {
+    if (slots.length >= 8) return;
+    setSlots((prev) => [
+      ...prev,
+      {
+        uid: `slot-${Date.now()}-${chordId}-${Math.random().toString(36).slice(2, 6)}`,
+        chordId,
+        voicingIdx: 0,
+        degree,
+        func,
+      },
+    ]);
+  };
+
+  const handleRemoveSlot = (slotIdx: number) => {
+    if (slots.length <= 2) return;
+    setSlots((prev) => prev.filter((_, i) => i !== slotIdx));
+    setActiveBridgeIdx((cur) => Math.max(0, Math.min(cur, slots.length - 2)));
+  };
+
+  const handleChangeSlotVoicing = (slotIdx: number, voicingIdx: number) => {
+    setSlots((prev) =>
+      prev.map((s, i) => (i === slotIdx ? { ...s, voicingIdx } : s))
+    );
+  };
+
+  const handleApplyTemplate = (templateId: string) => {
+    stopLoopPlayback();
+    setSlots(buildSlotsFromTemplate(keyId, templateId));
+    setActiveBridgeIdx(0);
+    setProgress(0);
+  };
+
+  const handleApplyAiOptimal = () => {
+    setSlots((prev) =>
+      prev.map((s, idx) => ({
+        ...s,
+        voicingIdx: dpResult.optimalVoicings[idx] ?? s.voicingIdx,
+      }))
+    );
+  };
+
+  const handleResetStandardVoicings = () => {
+    setSlots((prev) => prev.map((s) => ({ ...s, voicingIdx: 0 })));
+  };
+
+  const handlePasteProgression = (parsedSlots: ProgressionSlot[]) => {
+    stopLoopPlayback();
+    const opt = optimizeProgressionCircularDP(parsedSlots);
+    const optimizedSlots = parsedSlots.map((s, i) => ({
+      ...s,
+      voicingIdx: opt.optimalVoicings[i] ?? 0,
+    }));
+    setSlots(optimizedSlots);
+    setActiveBridgeIdx(0);
+    setProgress(0);
+  };
+
+  const allPlaylists = useMemo(
+    () => [...BUILT_IN_PLAYLISTS, ...userPlaylists],
+    [userPlaylists]
+  );
+
+  const handleSavePlaylist = (name: string) => {
+    const entry: SavedPlaylist = {
+      id: `user-${Date.now()}`,
+      name,
+      keyId,
+      capoFret,
+      bpm,
+      slots: slots.map((s) => ({
+        chordId: s.chordId,
+        voicingIdx: s.voicingIdx,
+        degree: s.degree,
+      })),
+      createdAt: Date.now(),
+    };
+    const next = [entry, ...userPlaylists];
+    setUserPlaylists(next);
+    saveUserPlaylists(next);
+  };
+
+  const handleLoadPlaylist = (pl: SavedPlaylist) => {
+    stopLoopPlayback();
+    const loadedKey = KEY_MODE_DB[pl.keyId] ? pl.keyId : 'C';
+    setKeyId(loadedKey);
+    setCapoFret(pl.capoFret);
+    setBpm(pl.bpm);
+    const kd = KEY_MODE_DB[loadedKey];
+    const nextSlots: ProgressionSlot[] = pl.slots
+      .filter((s) => Boolean(CHORD_DB[s.chordId]))
+      .map((s, idx) => {
+        const inferred = inferChordDegreeInKey(s.chordId, kd);
+        return {
+          uid: `pl-${pl.id}-${idx}-${Date.now()}`,
+          chordId: s.chordId,
+          voicingIdx: s.voicingIdx,
+          degree: s.degree || inferred.degree,
+          func: inferred.func,
+        };
+      });
+    if (nextSlots.length > 0) {
+      setSlots(nextSlots);
+      setActiveBridgeIdx(0);
+      setProgress(0);
+    }
+    if (pl.id === 'builtin-gravity') {
+      setPatternId('blues-68-arp');
+    }
+  };
+
+  const handleDeletePlaylist = (id: string) => {
+    const next = userPlaylists.filter((p) => p.id !== id);
+    setUserPlaylists(next);
+    saveUserPlaylists(next);
+  };
+
+  // Cleanup animation handles on unmount
+  useEffect(() => {
+    return () => {
+      if (animRafRef.current !== null) window.cancelAnimationFrame(animRafRef.current);
+      if (stringGlowTimeoutRef.current !== null) window.clearTimeout(stringGlowTimeoutRef.current);
+      audioEngine.stopDronePad(true);
+    };
+  }, []);
+
+  return (
+    <div className="min-h-screen bg-[#f4f4f5] text-zinc-900 dark:bg-[#09090b] dark:text-zinc-100 flex flex-col transition-colors duration-200">
+      <HeaderBar
+        activeTab={activeTab}
+        onTabChange={handleTabChange}
+        capoFret={capoFret}
+        themePreference={themePreference}
+        onThemeChange={setThemePreference}
+      />
+
+      <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-5 sm:px-6 space-y-5">
+        {/* Progression & Pair Workspaces */}
+        {activeTab !== 'scales' && (
+          <>
+            {/* Smart Capo Transposer */}
+            <CapoPanel
+              fingeredKeyId={keyId}
+              capoFret={capoFret}
+              onApplyCapoPlan={handleApplyCapoPlan}
+              onCapoFretChange={(next) => setCapoFret(next)}
+            />
+
+            {/* Top Module Switch: Progression vs Pair */}
+            {activeTab === 'progression' ? (
+              <ProgressionView
+                keyId={keyId}
+                onKeyChange={handleKeyChange}
+                capoFret={capoFret}
+                annotationMode={annotationMode}
+                isDark={resolvedDark}
+                slots={slots}
+                activeBridgeIdx={safeBridgeIdx}
+                playingSlotIdx={playingSlotIdx}
+                dpResult={dpResult}
+                playlists={allPlaylists}
+                onSelectBridge={(idx) => {
+                  setActiveBridgeIdx(idx);
+                  setProgress(0);
+                }}
+                onAddChordToQueue={handleAddChordToQueue}
+                onRemoveSlot={handleRemoveSlot}
+                onChangeSlotVoicing={handleChangeSlotVoicing}
+                onApplyTemplate={handleApplyTemplate}
+                onApplyAiOptimal={handleApplyAiOptimal}
+                onResetStandardVoicings={handleResetStandardVoicings}
+                onPasteProgression={handlePasteProgression}
+                onSavePlaylist={handleSavePlaylist}
+                onLoadPlaylist={handleLoadPlaylist}
+                onDeletePlaylist={handleDeletePlaylist}
+              />
+            ) : (
+              <PairView
+                fromChordId={pairFromChordId}
+                fromVoicingIdx={pairFromVoicingIdx}
+                toChordId={pairToChordId}
+                toVoicingIdx={pairToVoicingIdx}
+                capoFret={capoFret}
+                preferFlats={preferFlatsConcert}
+                onChangeFromChord={(cid) => {
+                  setPairFromChordId(cid);
+                  setPairFromVoicingIdx(0);
+                  setProgress(0);
+                }}
+                onChangeFromVoicing={(v) => {
+                  setPairFromVoicingIdx(v);
+                  setProgress(0);
+                }}
+                onChangeToChord={(cid) => {
+                  setPairToChordId(cid);
+                  setPairToVoicingIdx(0);
+                  setProgress(0);
+                }}
+                onChangeToVoicing={(v) => {
+                  setPairToVoicingIdx(v);
+                  setProgress(0);
+                }}
+                onSwap={() => {
+                  setPairFromChordId(pairToChordId);
+                  setPairFromVoicingIdx(pairToVoicingIdx);
+                  setPairToChordId(pairFromChordId);
+                  setPairToVoicingIdx(pairFromVoicingIdx);
+                  setProgress(0);
+                }}
+                onApplyPreset={(fId, fV, tId, tV) => {
+                  stopLoopPlayback();
+                  setPairFromChordId(fId);
+                  setPairFromVoicingIdx(fV);
+                  setPairToChordId(tId);
+                  setPairToVoicingIdx(tV);
+                  setProgress(0);
+                }}
+              />
+            )}
+
+            {/* Desktop 8:4 Split with Equal-Height Bottom Alignment */}
+            <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-stretch">
+              <div className="flex flex-col space-y-5 lg:col-span-8">
+                <DynamicFretboard
+                  fromChord={activePair.fromChord}
+                  fromVoicing={activePair.fromVoicing}
+                  toChord={activePair.toChord}
+                  toVoicing={activePair.toVoicing}
+                  analysis={activeAnalysis}
+                  progress={progress}
+                  onProgressChange={(v) => {
+                    cancelSingleAnim();
+                    setProgress(v);
+                  }}
+                  slowMotion={slowMotion}
+                  onToggleSlowMotion={() => setSlowMotion((v) => !v)}
+                  onPlayOnce={handlePlayOnce}
+                  isAnimatingOnce={isAnimatingOnce}
+                  annotationMode={annotationMode}
+                  onAnnotationChange={setAnnotationMode}
+                  capoFret={capoFret}
+                  majorRootPc={keyDef.majorRootPc}
+                  preferFlats={preferFlatsConcert}
+                  activeStrings={activeStrings}
+                  prepChangeWarning={prepWarning}
+                  isDark={resolvedDark}
+                />
+
+                <RhythmTrainer
+                  modeLabel={
+                    activeTab === 'progression'
+                      ? t.rhythm.modeProgression
+                      : t.rhythm.modePair
+                  }
+                  patternId={patternId}
+                  onPatternChange={(id) => {
+                    setPatternId(id);
+                    loopStateRef.current.stepInBar = 0;
+                    setCurrentStepIdx(0);
+                  }}
+                  pickingRule={pickingRule}
+                  onPickingRuleChange={setPickingRule}
+                  bpm={bpm}
+                  onBpmChange={setBpm}
+                  metronomeOn={metronomeOn}
+                  onToggleMetronome={() => setMetronomeOn((v) => !v)}
+                  isPlaying={isLoopPlaying}
+                  onTogglePlay={handleToggleLoop}
+                  currentStepIdx={currentStepIdx}
+                  prepWarning={prepWarning}
+                  completedLoops={completedLoops}
+                  speedConfig={speedConfig}
+                  onSpeedConfigChange={setSpeedConfig}
+                />
+              </div>
+
+              <div className="flex flex-col lg:col-span-4">
+                <BreakdownPanel
+                  fromChord={activePair.fromChord}
+                  fromVoicing={activePair.fromVoicing}
+                  toChord={activePair.toChord}
+                  toVoicing={activePair.toVoicing}
+                  analysis={activeAnalysis}
+                  annotationMode={annotationMode}
+                  capoFret={capoFret}
+                  majorRootPc={keyDef.majorRootPc}
+                  preferFlats={preferFlatsConcert}
+                  isDark={resolvedDark}
+                />
+              </div>
+            </div>
+          </>
+        )}
+
+        {/* CAGED 5-Shape Scales Workspace */}
+        {activeTab === 'scales' && (
+          <ScalesStudio
+            annotationMode={annotationMode}
+            onAnnotationChange={setAnnotationMode}
+            majorRootPc={scaleMajorRootPc}
+            onMajorRootPcChange={setScaleMajorRootPc}
+            shapeId={scaleShapeId}
+            onShapeIdChange={setScaleShapeId}
+            scaleType={scaleType}
+            onScaleTypeChange={setScaleType}
+            isDark={resolvedDark}
+          />
+        )}
+      </main>
+
+      <footer className="border-t border-zinc-200/80 bg-white/70 py-3.5 text-center text-[13px] text-zinc-500 dark:border-zinc-800/80 dark:bg-[#141417]/75 dark:text-zinc-400">
+        {t.footer}
+      </footer>
+    </div>
+  );
+}
+
+export default App;

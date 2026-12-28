@@ -1,0 +1,114 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  color-scheme: light;
+  --studio-bg: #f4f4f5;
+  --studio-surface: #ffffff;
+  --studio-surface-subtle: #fafafa;
+  --studio-border: #e4e4e7;
+  --studio-ink: #18181b;
+  --studio-muted: #52525b;
+  --fretboard-bg: #18181b;
+  --fretboard-wire: #52525b;
+  --accent-anchor: #10b981;
+  --accent-slide: #3b82f6;
+  --accent-jump: #f59e0b;
+  --accent-thumb: #e11d48;
+  --accent-borrow: #8b5cf6;
+}
+
+.dark {
+  color-scheme: dark;
+  --studio-bg: #09090b;
+  --studio-surface: #141417;
+  --studio-surface-subtle: #1c1c21;
+  --studio-border: #27272a;
+  --studio-ink: #f4f4f5;
+  --studio-muted: #a1a1aa;
+  --fretboard-bg: #0e0e11;
+  --fretboard-wire: #52525b;
+}
+
+@layer base {
+  html {
+    font-family: "Inter", "PingFang SC", "PingFang TC", "Hiragino Sans GB", "Hiragino Kaku Gothic ProN", "Apple SD Gothic Neo", "Microsoft YaHei", "Malgun Gothic", system-ui, -apple-system, sans-serif;
+    color: var(--studio-ink);
+    background-color: var(--studio-bg);
+  }
+
+  button,
+  select,
+  input {
+    font-family: inherit;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes anchorPulse {
+  0%, 100% {
+    opacity: 0.45;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.9;
+    transform: scale(1.16);
+  }
+}
+
+.animate-anchor-ring {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: anchorPulse 1.8s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+@keyframes prepFlash {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+
+.animate-prep-flash {
+  animation: prepFlash 0.55s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-anchor-ring,
+  .animate-prep-flash {
+    animation: none;
+  }
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
+
+/* Subtle horizontal scrollbars for chord chain and fretboard */
+.studio-scroll::-webkit-scrollbar {
+  height: 6px;
+  width: 6px;
+}
+.studio-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.studio-scroll::-webkit-scrollbar-thumb {
+  background: #d4d4d8;
+  border-radius: 999px;
+}
+.studio-scroll::-webkit-scrollbar-thumb:hover {
+  background: #a1a1aa;
+}
+.dark .studio-scroll::-webkit-scrollbar-thumb {
+  background: #3f3f46;
+}
+.dark .studio-scroll::-webkit-scrollbar-thumb:hover {
+  background: #52525b;
+}
