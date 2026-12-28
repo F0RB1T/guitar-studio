@@ -2,6 +2,8 @@
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "guitar-studio",
   "compatibility_date": "2026-12-28",
+  "workers_dev": false,
+  "preview_urls": true,
   "observability": {
     "enabled": true,
     "traces": {
@@ -17,5 +19,6 @@
       "pattern": "guitar.f0rb1t.com",
       "custom_domain": true
     }
-  ]
+  ],
+  "previews": {}
 }
