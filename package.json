@@ -2,6 +2,7 @@
   "name": "guitar-studio",
   "private": true,
   "version": "1.0.0",
+  "license": "MIT",
   "type": "module",
   "description": "吉他和弦转换与五大指型实验室 (Guitar Transition & CAGED Studio)",
   "scripts": {
