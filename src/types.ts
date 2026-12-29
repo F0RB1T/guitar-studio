@@ -1,4 +1,4 @@
-export type WorkspaceTab = 'progression' | 'pair' | 'scales';
+export type WorkspaceTab = 'progression' | 'pair' | 'rhythm-lab' | 'scales';
 
 export type AnnotationMode = 'finger' | 'note' | 'solfege' | 'interval';
 
@@ -161,7 +161,6 @@ export interface TransitionAnalysis {
 
 export type PickDirection = 'D' | 'U' | 'rest';
 export type PickingRule = 'economy' | 'alternate';
-export type StrumArrowNotation = 'tab' | 'hand';
 export type PluckTarget = 'bass' | 1 | 2 | 3 | 4 | 5 | 6;
 
 export interface RhythmStep {
@@ -169,6 +168,8 @@ export interface RhythmStep {
   type: 'strum' | 'pluck' | 'mute' | 'rest';
   economyDir: PickDirection;
   alternateDir: PickDirection;
+  /** Physical right-hand ghost swing direction for strumming rests */
+  ghostDir?: 'D' | 'U';
   /** For single-string pluck steps: 'bass' or guitar string number 1..6 */
   pluckTarget?: PluckTarget;
   /** For simultaneous multi-string pinch/dyad pluck steps (e.g. strings 1 & 2 together) */

@@ -55,6 +55,16 @@ class GuitarAudioEngine {
     return this.ctx;
   }
 
+  /** Ensure Web Audio context is initialized & resumed (for precision lookahead schedulers) */
+  public ensureReady(): AudioContext | null {
+    return this.ensureContext();
+  }
+
+  /** Current Web Audio clock timestamp in seconds */
+  public getCurrentTime(): number {
+    return this.ctx ? this.ctx.currentTime : 0;
+  }
+
   /** Synthesize an authentic Karplus-Strong plucked guitar string into a cached AudioBuffer */
   private getPluckBuffer(ctx: AudioContext, midi: number, bright = false): AudioBuffer {
     const cacheKey = `${midi}:${bright ? 'b' : 'w'}`;
@@ -105,14 +115,17 @@ class GuitarAudioEngine {
     return buffer;
   }
 
-  /** Play a single guitar note at a scheduled time offset */
-  public playMidiNote(midi: number, options?: { delaySec?: number; gain?: number; bright?: boolean }): void {
+  /** Play a single guitar note at a scheduled time offset or exact AudioContext timestamp */
+  public playMidiNote(
+    midi: number,
+    options?: { delaySec?: number; startAt?: number; gain?: number; bright?: boolean }
+  ): void {
     const ctx = this.ensureContext();
     if (!ctx || !this.compressor) return;
 
     const delaySec = options?.delaySec ?? 0;
     const gainVal = options?.gain ?? 0.36;
-    const startAt = ctx.currentTime + delaySec;
+    const startAt = Math.max(ctx.currentTime, options?.startAt ?? ctx.currentTime) + delaySec;
 
     const source = ctx.createBufferSource();
     source.buffer = this.getPluckBuffer(ctx, midi, options?.bright ?? false);
@@ -145,6 +158,7 @@ class GuitarAudioEngine {
       range?: 'full' | 'low' | 'high';
       accent?: boolean;
       spreadMs?: number;
+      startAt?: number;
     }
   ): number[] {
     const direction = options?.direction ?? 'D';
@@ -166,6 +180,7 @@ class GuitarAudioEngine {
 
     ordered.forEach((n, idx) => {
       this.playMidiNote(n.midi, {
+        startAt: options?.startAt,
         delaySec: idx * spreadSec,
         gain: baseGain * (direction === 'U' ? 0.92 : 1),
         bright: direction === 'U' || accent,
@@ -180,7 +195,8 @@ class GuitarAudioEngine {
     voicing: ChordVoicing,
     capoFret: number,
     target: 'bass' | 1 | 2 | 3 | 4 | 5 | 6,
-    accent = false
+    accent = false,
+    startAt?: number
   ): number | null {
     let stringIdx = target === 'bass' ? getBassStringIdx(voicing) : stringNumberToIdx(target);
     let fret = voicing.frets[stringIdx];
@@ -205,6 +221,7 @@ class GuitarAudioEngine {
 
     const midi = fretToMidi(stringIdx, fret, capoFret);
     this.playMidiNote(midi, {
+      startAt,
       gain: accent ? 0.42 : 0.34,
       bright: stringIdx >= 3,
     });
@@ -216,7 +233,8 @@ class GuitarAudioEngine {
     voicing: ChordVoicing,
     capoFret: number,
     targets: ('bass' | 1 | 2 | 3 | 4 | 5 | 6)[],
-    accent = false
+    accent = false,
+    startAt?: number
   ): number[] {
     const played: number[] = [];
     const seen = new Set<number>();
@@ -243,6 +261,7 @@ class GuitarAudioEngine {
       seen.add(stringIdx);
       const midi = fretToMidi(stringIdx, fret, capoFret);
       this.playMidiNote(midi, {
+        startAt,
         delaySec: played.length * 0.008,
         gain: (accent ? 0.36 : 0.3) * (targets.length > 1 ? 0.85 : 1),
         bright: stringIdx >= 3,
@@ -253,11 +272,11 @@ class GuitarAudioEngine {
   }
 
   /** Percussive muted guitar chuck (切音 ×) */
-  public playMutedChunk(accent = true): void {
+  public playMutedChunk(accent = true, startAt?: number): void {
     const ctx = this.ensureContext();
     if (!ctx || !this.compressor) return;
 
-    const now = ctx.currentTime;
+    const now = Math.max(ctx.currentTime, startAt ?? ctx.currentTime);
     const len = Math.floor(ctx.sampleRate * 0.075);
     const buf = ctx.createBuffer(1, len, ctx.sampleRate);
     const data = buf.getChannelData(0);
@@ -286,11 +305,11 @@ class GuitarAudioEngine {
   }
 
   /** Studio woodblock metronome click */
-  public playClick(isAccent: boolean): void {
+  public playClick(isAccent: boolean, startAt?: number): void {
     const ctx = this.ensureContext();
     if (!ctx || !this.compressor) return;
 
-    const now = ctx.currentTime;
+    const now = Math.max(ctx.currentTime, startAt ?? ctx.currentTime);
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
 
@@ -306,6 +325,29 @@ class GuitarAudioEngine {
     gain.connect(this.compressor);
     osc.start(now);
     osc.stop(now + 0.055);
+  }
+
+  /** Soft subdivision tick (8th/16th offbeat guidance) */
+  public playSubdivClick(startAt?: number): void {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.compressor) return;
+
+    const now = Math.max(ctx.currentTime, startAt ?? ctx.currentTime);
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(1520, now);
+    osc.frequency.exponentialRampToValueAtTime(1180, now + 0.02);
+
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.075, now + 0.002);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.032);
+
+    osc.connect(gain);
+    gain.connect(this.compressor);
+    osc.start(now);
+    osc.stop(now + 0.036);
   }
 
   /** Start/update warm ambient drone pad for scale improvisation (Module 4) */

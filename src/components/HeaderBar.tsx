@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  AudioLines,
   Check,
   ChevronDown,
   Compass,
@@ -19,12 +20,14 @@ interface HeaderBarProps {
   onTabChange: (tab: WorkspaceTab) => void;
   capoFret: number;
   themePreference: ThemePreference;
+  isDark: boolean;
   onThemeChange: (pref: ThemePreference) => void;
 }
 
 const TAB_ICONS: { id: WorkspaceTab; icon: typeof Music2 }[] = [
   { id: 'progression', icon: Music2 },
   { id: 'pair', icon: GitCompareArrows },
+  { id: 'rhythm-lab', icon: AudioLines },
   { id: 'scales', icon: Compass },
 ];
 
@@ -34,20 +37,47 @@ const THEME_ICONS: { id: ThemePreference; icon: typeof Sun }[] = [
   { id: 'dark', icon: Moon },
 ];
 
-/** Guitar Fretboard mark matching the original site favicon */
-function GuitarFretboardLogo() {
+/** Theme-matched Guitar Fretboard mark (Light Warm Maple vs Dark Rosewood) */
+function GuitarFretboardLogo({ isDark }: { isDark: boolean }) {
   return (
     <svg viewBox="0 0 64 64" className="h-9 w-9" fill="none" aria-hidden="true">
-      <rect width="64" height="64" rx="14" fill="#18181b" />
-      <path
-        d="M16 20h32M16 32h32M16 44h32"
-        stroke="#52525b"
-        strokeWidth="2.5"
-        strokeLinecap="round"
-      />
-      <circle cx="24" cy="20" r="5" fill="#10b981" />
-      <circle cx="40" cy="32" r="5" fill="#3b82f6" />
-      <circle cx="32" cy="44" r="5" fill="#f59e0b" />
+      {isDark ? (
+        <>
+          <rect width="64" height="64" rx="14" fill="#18181b" />
+          <path
+            d="M16 20h32M16 32h32M16 44h32"
+            stroke="#52525b"
+            strokeWidth="2.5"
+            strokeLinecap="round"
+          />
+          <circle cx="24" cy="20" r="5" fill="#10b981" />
+          <circle cx="40" cy="32" r="5" fill="#3b82f6" />
+          <circle cx="32" cy="44" r="5" fill="#f59e0b" />
+        </>
+      ) : (
+        <>
+          <defs>
+            <linearGradient id="logo-maple-bg" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#faf6ef" />
+              <stop offset="100%" stopColor="#ece2d0" />
+            </linearGradient>
+          </defs>
+          <rect
+            width="64"
+            height="64"
+            fill="url(#logo-maple-bg)"
+          />
+          <path
+            d="M16 20h32M16 32h32M16 44h32"
+            stroke="#b5a690"
+            strokeWidth="2.5"
+            strokeLinecap="round"
+          />
+          <circle cx="24" cy="20" r="5" fill="#059669" />
+          <circle cx="40" cy="32" r="5" fill="#2563eb" />
+          <circle cx="32" cy="44" r="5" fill="#d97706" />
+        </>
+      )}
     </svg>
   );
 }
@@ -57,6 +87,7 @@ export function HeaderBar({
   onTabChange,
   capoFret,
   themePreference,
+  isDark,
   onThemeChange,
 }: HeaderBarProps) {
   const { locale, setLocale, t } = useI18n();
@@ -91,8 +122,8 @@ export function HeaderBar({
       <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-2.5 px-4 py-2.5 sm:px-6 lg:grid lg:grid-cols-[1fr_auto_1fr]">
         {/* Brand Identity */}
         <div className="flex items-center gap-3 lg:justify-self-start">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-xl shadow-xs dark:ring-1 dark:ring-zinc-700/80">
-            <GuitarFretboardLogo />
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-xl shadow-xs ring-1 ring-[#ded4c2] dark:ring-zinc-700/80">
+            <GuitarFretboardLogo isDark={isDark} />
           </div>
           <div className="leading-tight">
             <div className="text-[16px] font-bold tracking-tight text-zinc-900 dark:text-zinc-50">

@@ -1,9 +1,8 @@
-import { Gauge, Play, Square, Volume2, VolumeX, Zap } from 'lucide-react';
+import { ArrowUpRight, Gauge, Play, Square, Volume2, VolumeX, Zap } from 'lucide-react';
 import type {
   PickingRule,
   RhythmPattern,
   SpeedTrainerConfig,
-  StrumArrowNotation,
 } from '../types';
 import { formatStrumSubtitle, RHYTHM_PATTERNS } from '../data/rhythms';
 import { useI18n } from '../i18n/context';
@@ -14,8 +13,6 @@ interface RhythmTrainerProps {
   onPatternChange: (id: string) => void;
   pickingRule: PickingRule;
   onPickingRuleChange: (rule: PickingRule) => void;
-  strumNotation: StrumArrowNotation;
-  onStrumNotationChange: (next: StrumArrowNotation) => void;
   bpm: number;
   onBpmChange: (bpm: number) => void;
   metronomeOn: boolean;
@@ -27,6 +24,7 @@ interface RhythmTrainerProps {
   completedLoops: number;
   speedConfig: SpeedTrainerConfig;
   onSpeedConfigChange: (next: SpeedTrainerConfig) => void;
+  onOpenRhythmLab?: (category?: 'strum' | 'pluck') => void;
 }
 
 export function RhythmTrainer({
@@ -35,8 +33,6 @@ export function RhythmTrainer({
   onPatternChange,
   pickingRule,
   onPickingRuleChange,
-  strumNotation,
-  onStrumNotationChange,
   bpm,
   onBpmChange,
   metronomeOn,
@@ -48,6 +44,7 @@ export function RhythmTrainer({
   completedLoops,
   speedConfig,
   onSpeedConfigChange,
+  onOpenRhythmLab,
 }: RhythmTrainerProps) {
   const { t, getRhythmPatternText, getRhythmStepLabel } = useI18n();
   const activePattern: RhythmPattern =
@@ -55,14 +52,22 @@ export function RhythmTrainer({
 
   const strumPatterns = RHYTHM_PATTERNS.filter((p) => p.category === 'strum');
   const pluckPatterns = RHYTHM_PATTERNS.filter((p) => p.category === 'pluck');
+  const isSixteenthGrid = activePattern.steps.length >= 16;
 
   const renderPatternButton = (pat: RhythmPattern) => {
     const active = pat.id === activePattern.id;
     const patText = getRhythmPatternText(pat);
     const subtitle =
       pat.category === 'strum'
-        ? formatStrumSubtitle(pat, strumNotation)
+        ? formatStrumSubtitle(pat)
         : patText.subtitle;
+    const badge =
+      pat.timeSignature !== '4/4'
+        ? pat.timeSignature
+        : pat.stepsPerBeat === 4
+          ? '16th'
+          : null;
+
     return (
       <button
         key={pat.id}
@@ -75,23 +80,25 @@ export function RhythmTrainer({
         }`}
       >
         <div className="flex w-full items-center justify-between gap-1">
-          <span className="text-[13px] font-semibold leading-snug">{patText.name}</span>
-          {pat.timeSignature !== '4/4' && (
+          <span className="truncate text-[13px] font-semibold leading-snug">{patText.name}</span>
+          {badge && (
             <span
-              className={`shrink-0 text-[11px] font-semibold tabular-nums ${
+              className={`shrink-0 text-[10px] font-semibold tabular-nums ${
                 active
                   ? 'text-emerald-700 dark:text-emerald-300'
-                  : 'text-amber-700 dark:text-amber-400'
+                  : badge === '16th'
+                    ? 'text-sky-600 dark:text-sky-400'
+                    : 'text-amber-700 dark:text-amber-400'
               }`}
             >
-              {pat.timeSignature}
+              {badge}
             </span>
           )}
         </div>
         <span
-          className={`mt-0.5 text-[11px] leading-snug tabular-nums ${
+          className={`mt-0.5 w-full truncate text-[11px] leading-snug tabular-nums ${
             active
-              ? 'text-emerald-700/80 dark:text-emerald-300/80'
+              ? 'text-emerald-700/85 dark:text-emerald-300/85'
               : 'text-zinc-500 dark:text-zinc-400'
           }`}
         >
@@ -183,58 +190,40 @@ export function RhythmTrainer({
         </div>
       </div>
 
-      {/* Categorized 12 Built-in Rhythm Patterns: 6 Strumming + 6 Arpeggio/Plucking */}
+      {/* Categorized 16 Built-in Rhythm Patterns: 8 Strumming + 8 Arpeggio/Plucking */}
       <div className="space-y-3">
         <div className="space-y-1.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="text-[12px] font-semibold text-zinc-500 dark:text-zinc-400">
-              {t.rhythm.strumGroup}
+              {t.rhythm.strumGroup(strumPatterns.length)}
             </div>
-            <div
-              role="group"
-              aria-label={t.rhythm.strumNotationAria}
-              className="inline-flex items-center rounded-lg bg-zinc-100/95 p-0.5 dark:bg-zinc-800/75"
-            >
+            {onOpenRhythmLab && (
               <button
                 type="button"
-                onClick={() => onStrumNotationChange('tab')}
-                className={`rounded-md px-2 py-0.5 text-[11px] font-medium transition-colors ${
-                  strumNotation === 'tab'
-                    ? 'bg-white text-emerald-700 shadow-xs ring-1 ring-zinc-200/80 dark:bg-zinc-900 dark:text-emerald-300 dark:ring-zinc-700/80'
-                    : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
-                }`}
+                onClick={() => onOpenRhythmLab(activePattern.category)}
+                className="inline-flex items-center gap-1 rounded-lg border border-amber-200/90 bg-amber-50/80 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800 transition-colors hover:border-amber-300 hover:bg-amber-100/80 dark:border-amber-500/35 dark:bg-amber-950/40 dark:text-amber-300 dark:hover:bg-amber-950/70"
               >
-                {t.rhythm.strumNotationTab}
+                <span>{t.rhythm.openLabShortcut}</span>
+                <ArrowUpRight className="h-3.5 w-3.5" />
               </button>
-              <button
-                type="button"
-                onClick={() => onStrumNotationChange('hand')}
-                className={`rounded-md px-2 py-0.5 text-[11px] font-medium transition-colors ${
-                  strumNotation === 'hand'
-                    ? 'bg-white text-emerald-700 shadow-xs ring-1 ring-zinc-200/80 dark:bg-zinc-900 dark:text-emerald-300 dark:ring-zinc-700/80'
-                    : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
-                }`}
-              >
-                {t.rhythm.strumNotationHand}
-              </button>
-            </div>
+            )}
           </div>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             {strumPatterns.map(renderPatternButton)}
           </div>
         </div>
 
         <div className="space-y-1.5">
           <div className="text-[12px] font-semibold text-zinc-500 dark:text-zinc-400">
-            {t.rhythm.pluckGroup}
+            {t.rhythm.pluckGroup(pluckPatterns.length)}
           </div>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             {pluckPatterns.map(renderPatternButton)}
           </div>
         </div>
       </div>
 
-      {/* Live Beat Grid with ↓ / ↑ / × Direction Sync */}
+      {/* Live Beat Grid with Industry-Standard TAB Arrows (↑ Down / ↓ Up / × Mute) */}
       <div className="rounded-xl border border-zinc-200 bg-zinc-50/80 p-3 dark:border-zinc-800 dark:bg-zinc-900/60">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[12px] text-zinc-500 dark:text-zinc-400">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -244,9 +233,7 @@ export function RhythmTrainer({
             </span>
             <span className="rounded-md bg-white/80 px-2 py-0.5 text-[11px] font-medium text-zinc-600 ring-1 ring-zinc-200/80 dark:bg-zinc-800/80 dark:text-zinc-300 dark:ring-zinc-700/70">
               {activePattern.category === 'strum'
-                ? strumNotation === 'tab'
-                  ? t.rhythm.strumLegendTab
-                  : t.rhythm.strumLegendHand
+                ? t.rhythm.strumLegendTab
                 : t.rhythm.pluckLegend}
             </span>
           </div>
@@ -260,70 +247,74 @@ export function RhythmTrainer({
           )}
         </div>
 
-        <div
-          className="grid gap-1.5"
-          style={{
-            gridTemplateColumns: `repeat(${activePattern.steps.length}, minmax(0, 1fr))`,
-          }}
-        >
-          {activePattern.steps.map((step, idx) => {
-            const dir =
-              pickingRule === 'economy' ? step.economyDir : step.alternateDir;
-            const isActive = isPlaying && currentStepIdx === idx;
-            const isLastBeatZone = idx >= activePattern.steps.length - activePattern.stepsPerBeat;
-            const useTabStrumArrows =
-              activePattern.category === 'strum' && strumNotation === 'tab';
-            const dirSymbol =
-              step.type === 'mute'
-                ? '×'
-                : dir === 'D'
-                  ? useTabStrumArrows
-                    ? '↑'
-                    : '↓'
-                  : dir === 'U'
-                    ? useTabStrumArrows
-                      ? '↓'
-                      : '↑'
-                    : '·';
+        <div className="studio-scroll overflow-x-auto pb-0.5">
+          <div
+            className={`grid ${isSixteenthGrid ? 'min-w-[540px] gap-1' : 'gap-1.5'}`}
+            style={{
+              gridTemplateColumns: `repeat(${activePattern.steps.length}, minmax(0, 1fr))`,
+            }}
+          >
+            {activePattern.steps.map((step, idx) => {
+              const dir =
+                pickingRule === 'economy' ? step.economyDir : step.alternateDir;
+              const isActive = isPlaying && currentStepIdx === idx;
+              const isLastBeatZone = idx >= activePattern.steps.length - activePattern.stepsPerBeat;
+              const isStrum = activePattern.category === 'strum';
+              // Industry-standard TAB strumming: ↑ = Down strum (6->1), ↓ = Up strum (1->6)
+              const dirSymbol =
+                step.type === 'mute'
+                  ? '×'
+                  : dir === 'D'
+                    ? isStrum
+                      ? '↑'
+                      : '↓'
+                    : dir === 'U'
+                      ? isStrum
+                        ? '↓'
+                        : '↑'
+                      : '·';
 
-            return (
-              <div
-                key={`${activePattern.id}-${idx}`}
-                className={`flex flex-col items-center justify-center rounded-lg border py-2.5 transition-colors ${
-                  isActive
-                    ? prepWarning && isLastBeatZone
-                      ? 'border-amber-500 bg-amber-500 text-white shadow-xs'
-                      : 'border-emerald-500 bg-emerald-600 text-white shadow-xs'
-                    : step.type === 'rest'
-                      ? 'border-zinc-200/70 bg-white/50 text-zinc-400 dark:border-zinc-800/70 dark:bg-zinc-900/40 dark:text-zinc-600'
-                      : 'border-zinc-200 bg-white text-zinc-900 dark:border-zinc-800 dark:bg-[#141417] dark:text-zinc-100'
-                }`}
-              >
-                <span
-                  className={`text-[18px] font-bold leading-none ${
+              return (
+                <div
+                  key={`${activePattern.id}-${idx}`}
+                  className={`flex flex-col items-center justify-center rounded-lg border transition-colors ${
+                    isSixteenthGrid ? 'py-2' : 'py-2.5'
+                  } ${
                     isActive
-                      ? 'text-white'
-                      : step.type === 'mute'
-                        ? 'text-rose-600 dark:text-rose-400'
-                        : dir === 'D'
-                          ? 'text-zinc-800 dark:text-zinc-100'
-                          : dir === 'U'
-                            ? 'text-emerald-600 dark:text-sky-400'
-                            : 'text-zinc-300 dark:text-zinc-600'
+                      ? prepWarning && isLastBeatZone
+                        ? 'border-amber-500 bg-amber-500 text-white shadow-xs'
+                        : 'border-emerald-500 bg-emerald-600 text-white shadow-xs'
+                      : step.type === 'rest'
+                        ? 'border-zinc-200/70 bg-white/50 text-zinc-400 dark:border-zinc-800/70 dark:bg-zinc-900/40 dark:text-zinc-600'
+                        : 'border-zinc-200 bg-white text-zinc-900 dark:border-zinc-800 dark:bg-[#141417] dark:text-zinc-100'
                   }`}
                 >
-                  {dirSymbol}
-                </span>
-                <span
-                  className={`mt-1 text-[11px] font-medium tabular-nums ${
-                    isActive ? 'text-white/90' : 'text-zinc-500 dark:text-zinc-400'
-                  }`}
-                >
-                  {getRhythmStepLabel(step.label)}
-                </span>
-              </div>
-            );
-          })}
+                  <span
+                    className={`${isSixteenthGrid ? 'text-[15px]' : 'text-[18px]'} font-bold leading-none ${
+                      isActive
+                        ? 'text-white'
+                        : step.type === 'mute'
+                          ? 'text-rose-600 dark:text-rose-400'
+                          : dir === 'D'
+                            ? 'text-zinc-800 dark:text-zinc-100'
+                            : dir === 'U'
+                              ? 'text-emerald-600 dark:text-sky-400'
+                              : 'text-zinc-300 dark:text-zinc-600'
+                    }`}
+                  >
+                    {dirSymbol}
+                  </span>
+                  <span
+                    className={`mt-1 ${isSixteenthGrid ? 'text-[10px]' : 'text-[11px]'} font-medium tabular-nums ${
+                      isActive ? 'text-white/90' : 'text-zinc-500 dark:text-zinc-400'
+                    }`}
+                  >
+                    {getRhythmStepLabel(step.label)}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
         </div>
       </div>
 

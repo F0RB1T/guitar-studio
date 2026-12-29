@@ -1,23 +1,33 @@
-import type { RhythmPattern, StrumArrowNotation } from '../types';
+import type { RhythmPattern } from '../types';
 
-export function formatStrumSubtitle(
-  pattern: RhythmPattern,
-  notation: StrumArrowNotation
-): string {
-  const downArrow = notation === 'tab' ? '↑' : '↓';
-  const upArrow = notation === 'tab' ? '↓' : '↑';
-  return pattern.steps
-    .map((step) => {
-      if (step.type === 'mute') return '×';
-      if (step.economyDir === 'D') return downArrow;
-      if (step.economyDir === 'U') return upArrow;
-      return '·';
-    })
-    .join(' ');
+/**
+ * Industry-standard TAB strumming arrow notation:
+ * ↑ = Down strum (6th -> 1st string, visually pointing UP on TAB)
+ * ↓ = Up strum (1st -> 6th string, visually pointing DOWN on TAB)
+ * × = Muted chuck, · = Rest / Ghost swing
+ */
+export function formatStrumSubtitle(pattern: RhythmPattern): string {
+  const symbols = pattern.steps.map((step) => {
+    if (step.type === 'mute') return '×';
+    if (step.economyDir === 'D') return '↑';
+    if (step.economyDir === 'U') return '↓';
+    return '·';
+  });
+
+  if (pattern.stepsPerBeat === 4 && symbols.length === 16) {
+    return [
+      symbols.slice(0, 4).join(''),
+      symbols.slice(4, 8).join(''),
+      symbols.slice(8, 12).join(''),
+      symbols.slice(12, 16).join(''),
+    ].join(' ');
+  }
+
+  return symbols.join(' ');
 }
 
 export const RHYTHM_PATTERNS: RhythmPattern[] = [
-  // ===================== 扫弦节奏 (Strumming · 6 种) =====================
+  // ===================== 扫弦节奏 (Strumming · 8 种) =====================
   {
     id: 'quarter-strum',
     category: 'strum',
@@ -28,13 +38,13 @@ export const RHYTHM_PATTERNS: RhythmPattern[] = [
     stepsPerBeat: 2,
     steps: [
       { label: '1', type: 'strum', economyDir: 'D', alternateDir: 'D', accent: true, strumRange: 'full' },
-      { label: '&', type: 'rest', economyDir: 'rest', alternateDir: 'rest' },
+      { label: '&', type: 'rest', economyDir: 'rest', alternateDir: 'rest', ghostDir: 'U' },
       { label: '2', type: 'strum', economyDir: 'D', alternateDir: 'D', strumRange: 'full' },
-      { label: '&', type: 'rest', economyDir: 'rest', alternateDir: 'rest' },
+      { label: '&', type: 'rest', economyDir: 'rest', alternateDir: 'rest', ghostDir: 'U' },
       { label: '3', type: 'strum', economyDir: 'D', alternateDir: 'D', accent: true, strumRange: 'full' },
-      { label: '&', type: 'rest', economyDir: 'rest', alternateDir: 'rest' },
+      { label: '&', type: 'rest', economyDir: 'rest', alternateDir: 'rest', ghostDir: 'U' },
       { label: '4', type: 'strum', economyDir: 'D', alternateDir: 'D', strumRange: 'full' },
-      { label: '&', type: 'rest', economyDir: 'rest', alternateDir: 'rest' },
+      { label: '&', type: 'rest', economyDir: 'rest', alternateDir: 'rest', ghostDir: 'U' },
     ],
   },
   {
@@ -47,10 +57,10 @@ export const RHYTHM_PATTERNS: RhythmPattern[] = [
     stepsPerBeat: 2,
     steps: [
       { label: '1', type: 'strum', economyDir: 'D', alternateDir: 'D', accent: true, strumRange: 'full' },
-      { label: '&', type: 'rest', economyDir: 'rest', alternateDir: 'rest' },
+      { label: '&', type: 'rest', economyDir: 'rest', alternateDir: 'rest', ghostDir: 'U' },
       { label: '2', type: 'strum', economyDir: 'D', alternateDir: 'D', accent: true, strumRange: 'full' },
       { label: '&', type: 'strum', economyDir: 'U', alternateDir: 'U', strumRange: 'high' },
-      { label: '3', type: 'rest', economyDir: 'rest', alternateDir: 'rest' },
+      { label: '3', type: 'rest', economyDir: 'rest', alternateDir: 'rest', ghostDir: 'D' },
       { label: '&', type: 'strum', economyDir: 'U', alternateDir: 'U', strumRange: 'high' },
       { label: '4', type: 'strum', economyDir: 'D', alternateDir: 'D', strumRange: 'full' },
       { label: '&', type: 'strum', economyDir: 'U', alternateDir: 'U', strumRange: 'high' },
@@ -88,7 +98,7 @@ export const RHYTHM_PATTERNS: RhythmPattern[] = [
       { label: '&', type: 'strum', economyDir: 'U', alternateDir: 'U', strumRange: 'high' },
       { label: '2(切)', type: 'mute', economyDir: 'D', alternateDir: 'D', accent: true },
       { label: '&', type: 'strum', economyDir: 'U', alternateDir: 'U', strumRange: 'high' },
-      { label: '3', type: 'rest', economyDir: 'rest', alternateDir: 'rest' },
+      { label: '3', type: 'rest', economyDir: 'rest', alternateDir: 'rest', ghostDir: 'D' },
       { label: '&', type: 'strum', economyDir: 'U', alternateDir: 'U', strumRange: 'high' },
       { label: '4(切)', type: 'mute', economyDir: 'D', alternateDir: 'D', accent: true },
       { label: '&', type: 'strum', economyDir: 'U', alternateDir: 'U', strumRange: 'high' },
@@ -104,9 +114,9 @@ export const RHYTHM_PATTERNS: RhythmPattern[] = [
     stepsPerBeat: 2,
     steps: [
       { label: '1', type: 'strum', economyDir: 'D', alternateDir: 'D', accent: true, strumRange: 'low' },
-      { label: '&', type: 'rest', economyDir: 'rest', alternateDir: 'rest' },
+      { label: '&', type: 'rest', economyDir: 'rest', alternateDir: 'rest', ghostDir: 'U' },
       { label: '2', type: 'strum', economyDir: 'D', alternateDir: 'D', strumRange: 'full' },
-      { label: '&', type: 'rest', economyDir: 'rest', alternateDir: 'rest' },
+      { label: '&', type: 'rest', economyDir: 'rest', alternateDir: 'rest', ghostDir: 'U' },
       { label: '3', type: 'strum', economyDir: 'D', alternateDir: 'D', accent: true, strumRange: 'full' },
       { label: '&', type: 'strum', economyDir: 'U', alternateDir: 'U', strumRange: 'high' },
       { label: '4', type: 'strum', economyDir: 'D', alternateDir: 'D', strumRange: 'full' },
@@ -123,15 +133,77 @@ export const RHYTHM_PATTERNS: RhythmPattern[] = [
     stepsPerBeat: 2,
     steps: [
       { label: '1', type: 'strum', economyDir: 'D', alternateDir: 'D', accent: true, strumRange: 'low' },
-      { label: '&', type: 'rest', economyDir: 'rest', alternateDir: 'rest' },
+      { label: '&', type: 'rest', economyDir: 'rest', alternateDir: 'rest', ghostDir: 'U' },
       { label: '2', type: 'strum', economyDir: 'D', alternateDir: 'D', strumRange: 'high' },
       { label: '&', type: 'strum', economyDir: 'U', alternateDir: 'U', strumRange: 'high' },
       { label: '3', type: 'strum', economyDir: 'D', alternateDir: 'D', strumRange: 'high' },
       { label: '&', type: 'strum', economyDir: 'U', alternateDir: 'U', strumRange: 'high' },
     ],
   },
+  {
+    id: 'strum-16-front8-back16',
+    category: 'strum',
+    name: '16分前八后十六',
+    subtitle: '↑··· ↑·↑↓ ↑↓↑· ↑·↑↓',
+    timeSignature: '4/4',
+    stepsPerBar: 16,
+    stepsPerBeat: 4,
+    steps: [
+      // Beat 1 (0~3)
+      { label: '1', type: 'strum', economyDir: 'D', alternateDir: 'D', accent: true, strumRange: 'full' },
+      { label: 'e', type: 'rest', economyDir: 'rest', alternateDir: 'rest', ghostDir: 'U' },
+      { label: '&', type: 'rest', economyDir: 'rest', alternateDir: 'rest', ghostDir: 'D' },
+      { label: 'a', type: 'rest', economyDir: 'rest', alternateDir: 'rest', ghostDir: 'U' },
+      // Beat 2 (4~7): 前八后十六
+      { label: '2', type: 'strum', economyDir: 'D', alternateDir: 'D', strumRange: 'high' },
+      { label: 'e', type: 'rest', economyDir: 'rest', alternateDir: 'rest', ghostDir: 'U' },
+      { label: '&', type: 'strum', economyDir: 'D', alternateDir: 'D', strumRange: 'high' },
+      { label: 'a', type: 'strum', economyDir: 'U', alternateDir: 'U', strumRange: 'high' },
+      // Beat 3 (8~11): 前十六后八
+      { label: '3', type: 'strum', economyDir: 'D', alternateDir: 'D', strumRange: 'high' },
+      { label: 'e', type: 'strum', economyDir: 'U', alternateDir: 'U', strumRange: 'high' },
+      { label: '&', type: 'strum', economyDir: 'D', alternateDir: 'D', strumRange: 'high' },
+      { label: 'a', type: 'rest', economyDir: 'rest', alternateDir: 'rest', ghostDir: 'U' },
+      // Beat 4 (12~15): 前八后十六
+      { label: '4', type: 'strum', economyDir: 'D', alternateDir: 'D', strumRange: 'high' },
+      { label: 'e', type: 'rest', economyDir: 'rest', alternateDir: 'rest', ghostDir: 'U' },
+      { label: '&', type: 'strum', economyDir: 'D', alternateDir: 'D', strumRange: 'high' },
+      { label: 'a', type: 'strum', economyDir: 'U', alternateDir: 'U', strumRange: 'high' },
+    ],
+  },
+  {
+    id: 'strum-16-dotted-beat2',
+    category: 'strum',
+    name: '16分第2拍前附点',
+    subtitle: '↑··· ↑··↓ ↑↓↑· ↑·↑↓',
+    timeSignature: '4/4',
+    stepsPerBar: 16,
+    stepsPerBeat: 4,
+    steps: [
+      // Beat 1 (0~3)
+      { label: '1', type: 'strum', economyDir: 'D', alternateDir: 'D', accent: true, strumRange: 'full' },
+      { label: 'e', type: 'rest', economyDir: 'rest', alternateDir: 'rest', ghostDir: 'U' },
+      { label: '&', type: 'rest', economyDir: 'rest', alternateDir: 'rest', ghostDir: 'D' },
+      { label: 'a', type: 'rest', economyDir: 'rest', alternateDir: 'rest', ghostDir: 'U' },
+      // Beat 2 (4~7): 附点八分 + 十六分 (2-& 空下!)
+      { label: '2', type: 'strum', economyDir: 'D', alternateDir: 'D', strumRange: 'high' },
+      { label: 'e', type: 'rest', economyDir: 'rest', alternateDir: 'rest', ghostDir: 'U' },
+      { label: '&', type: 'rest', economyDir: 'rest', alternateDir: 'rest', ghostDir: 'D' },
+      { label: 'a', type: 'strum', economyDir: 'U', alternateDir: 'U', strumRange: 'high' },
+      // Beat 3 (8~11): 前十六后八
+      { label: '3', type: 'strum', economyDir: 'D', alternateDir: 'D', strumRange: 'high' },
+      { label: 'e', type: 'strum', economyDir: 'U', alternateDir: 'U', strumRange: 'high' },
+      { label: '&', type: 'strum', economyDir: 'D', alternateDir: 'D', strumRange: 'high' },
+      { label: 'a', type: 'rest', economyDir: 'rest', alternateDir: 'rest', ghostDir: 'U' },
+      // Beat 4 (12~15): 前八后十六
+      { label: '4', type: 'strum', economyDir: 'D', alternateDir: 'D', strumRange: 'high' },
+      { label: 'e', type: 'rest', economyDir: 'rest', alternateDir: 'rest', ghostDir: 'U' },
+      { label: '&', type: 'strum', economyDir: 'D', alternateDir: 'D', strumRange: 'high' },
+      { label: 'a', type: 'strum', economyDir: 'U', alternateDir: 'U', strumRange: 'high' },
+    ],
+  },
 
-  // ===================== 分解节奏 (Arpeggio / Plucking · 6 种) =====================
+  // ===================== 分解节奏 (Arpeggio / Plucking · 8 种) =====================
   {
     id: 'classic-arp',
     category: 'pluck',
@@ -240,6 +312,52 @@ export const RHYTHM_PATTERNS: RhythmPattern[] = [
       { label: '2弦', type: 'pluck', pluckTarget: 2, economyDir: 'D', alternateDir: 'U', accent: true },
       { label: '1弦', type: 'pluck', pluckTarget: 1, economyDir: 'U', alternateDir: 'D' },
       { label: '2弦', type: 'pluck', pluckTarget: 2, economyDir: 'U', alternateDir: 'U' },
+    ],
+  },
+  {
+    id: 'arp-thumb-pinch',
+    category: 'pluck',
+    name: '强拍抓弦分解',
+    subtitle: '(根1)-3-2-3-1-3-2-3',
+    timeSignature: '4/4',
+    stepsPerBar: 8,
+    stepsPerBeat: 2,
+    steps: [
+      { label: '根+1', type: 'pluck', pluckTargets: ['bass', 1], economyDir: 'D', alternateDir: 'D', accent: true },
+      { label: '3弦', type: 'pluck', pluckTarget: 3, economyDir: 'D', alternateDir: 'U' },
+      { label: '2弦', type: 'pluck', pluckTarget: 2, economyDir: 'D', alternateDir: 'D' },
+      { label: '3弦', type: 'pluck', pluckTarget: 3, economyDir: 'U', alternateDir: 'U' },
+      { label: '1弦', type: 'pluck', pluckTarget: 1, economyDir: 'D', alternateDir: 'D', accent: true },
+      { label: '3弦', type: 'pluck', pluckTarget: 3, economyDir: 'U', alternateDir: 'U' },
+      { label: '2弦', type: 'pluck', pluckTarget: 2, economyDir: 'D', alternateDir: 'D' },
+      { label: '3弦', type: 'pluck', pluckTarget: 3, economyDir: 'U', alternateDir: 'U' },
+    ],
+  },
+  {
+    id: 'arp-16-folk',
+    category: 'pluck',
+    name: '16分细密分解',
+    subtitle: '根323 1323 ×2',
+    timeSignature: '4/4',
+    stepsPerBar: 16,
+    stepsPerBeat: 4,
+    steps: [
+      { label: '根', type: 'pluck', pluckTarget: 'bass', economyDir: 'D', alternateDir: 'D', accent: true },
+      { label: '3弦', type: 'pluck', pluckTarget: 3, economyDir: 'D', alternateDir: 'U' },
+      { label: '2弦', type: 'pluck', pluckTarget: 2, economyDir: 'D', alternateDir: 'D' },
+      { label: '3弦', type: 'pluck', pluckTarget: 3, economyDir: 'U', alternateDir: 'U' },
+      { label: '1弦', type: 'pluck', pluckTarget: 1, economyDir: 'D', alternateDir: 'D', accent: true },
+      { label: '3弦', type: 'pluck', pluckTarget: 3, economyDir: 'U', alternateDir: 'U' },
+      { label: '2弦', type: 'pluck', pluckTarget: 2, economyDir: 'D', alternateDir: 'D' },
+      { label: '3弦', type: 'pluck', pluckTarget: 3, economyDir: 'U', alternateDir: 'U' },
+      { label: '根', type: 'pluck', pluckTarget: 'bass', economyDir: 'D', alternateDir: 'D', accent: true },
+      { label: '3弦', type: 'pluck', pluckTarget: 3, economyDir: 'D', alternateDir: 'U' },
+      { label: '2弦', type: 'pluck', pluckTarget: 2, economyDir: 'D', alternateDir: 'D' },
+      { label: '3弦', type: 'pluck', pluckTarget: 3, economyDir: 'U', alternateDir: 'U' },
+      { label: '1弦', type: 'pluck', pluckTarget: 1, economyDir: 'D', alternateDir: 'D', accent: true },
+      { label: '3弦', type: 'pluck', pluckTarget: 3, economyDir: 'U', alternateDir: 'U' },
+      { label: '2弦', type: 'pluck', pluckTarget: 2, economyDir: 'D', alternateDir: 'D' },
+      { label: '3弦', type: 'pluck', pluckTarget: 3, economyDir: 'U', alternateDir: 'U' },
     ],
   },
 ];

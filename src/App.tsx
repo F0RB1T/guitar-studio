@@ -8,7 +8,6 @@ import type {
   SavedPlaylist,
   ScaleType,
   SpeedTrainerConfig,
-  StrumArrowNotation,
   ThemePreference,
   WorkspaceTab,
 } from './types';
@@ -30,30 +29,18 @@ import { PairView } from './components/PairView';
 import { DynamicFretboard } from './components/DynamicFretboard';
 import { BreakdownPanel } from './components/BreakdownPanel';
 import { RhythmTrainer } from './components/RhythmTrainer';
+import { RhythmLab } from './components/RhythmLab';
 import { ScalesStudio } from './components/ScalesStudio';
 import { useI18n } from './i18n/context';
 
 const STORAGE_KEY_PLAYLISTS = 'guitar-studio:playlists:v1';
 const STORAGE_KEY_THEME = 'guitar-studio:theme:v1';
-const STORAGE_KEY_STRUM_NOTATION = 'guitar-studio:strum-notation:v1';
 
-function loadStrumNotation(): StrumArrowNotation {
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY_STRUM_NOTATION);
-    if (raw === 'tab' || raw === 'hand') return raw;
-  } catch {
-    // Ignore storage errors
-  }
-  return 'tab';
-}
+const FAVICON_LIGHT =
+  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='1' y='1' width='62' height='62' rx='14' fill='%23f6efe3' stroke='%23ded4c2' stroke-width='2'/%3E%3Cpath d='M16 20h32M16 32h32M16 44h32' stroke='%23b5a690' stroke-width='2.5' stroke-linecap='round'/%3E%3Ccircle cx='24' cy='20' r='5' fill='%23059669'/%3E%3Ccircle cx='40' cy='32' r='5' fill='%232563eb'/%3E%3Ccircle cx='32' cy='44' r='5' fill='%23d97706'/%3E%3C/svg%3E";
 
-function saveStrumNotation(notation: StrumArrowNotation): void {
-  try {
-    window.localStorage.setItem(STORAGE_KEY_STRUM_NOTATION, notation);
-  } catch {
-    // Ignore storage errors
-  }
-}
+const FAVICON_DARK =
+  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2318181b'/%3E%3Cpath d='M16 20h32M16 32h32M16 44h32' stroke='%2352525b' stroke-width='2.5' stroke-linecap='round'/%3E%3Ccircle cx='24' cy='20' r='5' fill='%2310b981'/%3E%3Ccircle cx='40' cy='32' r='5' fill='%233b82f6'/%3E%3Ccircle cx='32' cy='44' r='5' fill='%23f59e0b'/%3E%3C/svg%3E";
 
 function loadThemePreference(): ThemePreference {
   try {
@@ -140,6 +127,10 @@ export function App() {
         (themePreference === 'system' && mq.matches);
       root.classList.toggle('dark', isDark);
       setResolvedDark(isDark);
+      const fav = document.getElementById('app-favicon') as HTMLLinkElement | null;
+      if (fav) {
+        fav.href = isDark ? FAVICON_DARK : FAVICON_LIGHT;
+      }
     };
 
     applyTheme();
@@ -159,6 +150,7 @@ export function App() {
   const [capoFret, setCapoFret] = useState<number>(0);
 
   // Progression Workspace State
+  const [selectedTemplateId, setSelectedTemplateId] = useState<string>('maj-15764');
   const [slots, setSlots] = useState<ProgressionSlot[]>(() =>
     buildSlotsFromTemplate('C', 'maj-15764')
   );
@@ -181,13 +173,9 @@ export function App() {
   // Rhythm Trainer & Speed Trainer State
   const [patternId, setPatternId] = useState<string>('folk-universal');
   const [pickingRule, setPickingRule] = useState<PickingRule>('economy');
-  const [strumNotation, setStrumNotation] = useState<StrumArrowNotation>(() =>
-    loadStrumNotation()
-  );
-
-  useEffect(() => {
-    saveStrumNotation(strumNotation);
-  }, [strumNotation]);
+  const [rhythmLabInitCategory, setRhythmLabInitCategory] = useState<'strum' | 'pluck' | null>(null);
+  const [rhythmLabInitPatternId, setRhythmLabInitPatternId] = useState<string | null>(null);
+  const [rhythmLabInitChordSource, setRhythmLabInitChordSource] = useState<'template' | 'pair'>('template');
   const [bpm, setBpm] = useState<number>(84);
   const [metronomeOn, setMetronomeOn] = useState<boolean>(true);
   const [isLoopPlaying, setIsLoopPlaying] = useState<boolean>(false);
@@ -319,7 +307,22 @@ export function App() {
     stopLoopPlayback();
     audioEngine.stopDronePad(true);
     setProgress(0);
+    setRhythmLabInitCategory(null);
+    setRhythmLabInitPatternId(null);
+    if (nextTab === 'rhythm-lab') {
+      setRhythmLabInitChordSource(activeTab === 'pair' ? 'pair' : 'template');
+    }
     setActiveTab(nextTab);
+  };
+
+  const handleOpenRhythmLabFromTrainer = (category?: 'strum' | 'pluck') => {
+    stopLoopPlayback();
+    audioEngine.stopDronePad(true);
+    setProgress(0);
+    setRhythmLabInitCategory(category ?? null);
+    setRhythmLabInitPatternId(patternId);
+    setRhythmLabInitChordSource(activeTab === 'pair' ? 'pair' : 'template');
+    setActiveTab('rhythm-lab');
   };
 
   // Single-shot transition demonstration (current chord pair)
@@ -458,7 +461,7 @@ export function App() {
 
   // Rhythm + Speed Trainer Loop Effect
   useEffect(() => {
-    if (!isLoopPlaying || activeTab === 'scales') return;
+    if (!isLoopPlaying || (activeTab !== 'progression' && activeTab !== 'pair')) return;
 
     const pattern = RHYTHM_PATTERNS.find((p) => p.id === patternId) ?? RHYTHM_PATTERNS[0];
     const stepMs = (60 / bpm / pattern.stepsPerBeat) * 1000;
@@ -603,6 +606,7 @@ export function App() {
     setKeyId(nextKeyId);
     const nextKey = KEY_MODE_DB[nextKeyId] ?? KEY_MODE_DB.C;
     const defaultTpl = nextKey.mode === 'major' ? 'maj-15764' : 'min-1637';
+    setSelectedTemplateId(defaultTpl);
     setSlots(buildSlotsFromTemplate(nextKeyId, defaultTpl));
     setActiveBridgeIdx(0);
     setProgress(0);
@@ -647,6 +651,7 @@ export function App() {
 
   const handleApplyTemplate = (templateId: string) => {
     stopLoopPlayback();
+    setSelectedTemplateId(templateId);
     setSlots(buildSlotsFromTemplate(keyId, templateId));
     setActiveBridgeIdx(0);
     setProgress(0);
@@ -753,12 +758,13 @@ export function App() {
         onTabChange={handleTabChange}
         capoFret={capoFret}
         themePreference={themePreference}
+        isDark={resolvedDark}
         onThemeChange={setThemePreference}
       />
 
       <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-5 sm:px-6 space-y-5">
         {/* Progression & Pair Workspaces */}
-        {activeTab !== 'scales' && (
+        {(activeTab === 'progression' || activeTab === 'pair') && (
           <>
             {/* Smart Capo Transposer */}
             <CapoPanel
@@ -891,8 +897,6 @@ export function App() {
                   }}
                   pickingRule={pickingRule}
                   onPickingRuleChange={setPickingRule}
-                  strumNotation={strumNotation}
-                  onStrumNotationChange={setStrumNotation}
                   bpm={bpm}
                   onBpmChange={setBpm}
                   metronomeOn={metronomeOn}
@@ -904,6 +908,7 @@ export function App() {
                   completedLoops={completedLoops}
                   speedConfig={speedConfig}
                   onSpeedConfigChange={setSpeedConfig}
+                  onOpenRhythmLab={handleOpenRhythmLabFromTrainer}
                 />
               </div>
 
@@ -923,6 +928,43 @@ export function App() {
               </div>
             </div>
           </>
+        )}
+
+        {/* Right-Hand Strumming & Arpeggio Comparison Lab Workspace */}
+        {activeTab === 'rhythm-lab' && (
+          <RhythmLab
+            keyId={keyId}
+            onKeyChange={handleKeyChange}
+            selectedTemplateId={selectedTemplateId}
+            onApplyTemplate={handleApplyTemplate}
+            pairFromChordId={pairFromChordId}
+            pairFromVoicingIdx={pairFromVoicingIdx}
+            pairToChordId={pairToChordId}
+            pairToVoicingIdx={pairToVoicingIdx}
+            onChangePairFromChord={(cid) => {
+              setPairFromChordId(cid);
+              setPairFromVoicingIdx(0);
+              setProgress(0);
+            }}
+            onChangePairToChord={(cid) => {
+              setPairToChordId(cid);
+              setPairToVoicingIdx(0);
+              setProgress(0);
+            }}
+            onSwapPairChords={() => {
+              setPairFromChordId(pairToChordId);
+              setPairFromVoicingIdx(pairToVoicingIdx);
+              setPairToChordId(pairFromChordId);
+              setPairToVoicingIdx(pairFromVoicingIdx);
+              setProgress(0);
+            }}
+            capoFret={capoFret}
+            preferFlats={preferFlatsConcert}
+            isDark={resolvedDark}
+            initialCategory={rhythmLabInitCategory}
+            initialPatternId={rhythmLabInitPatternId}
+            initialChordSource={rhythmLabInitChordSource}
+          />
         )}
 
         {/* CAGED 5-Shape Scales Workspace */}

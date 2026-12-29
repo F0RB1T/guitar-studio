@@ -3,9 +3,9 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="一站式吉他和弦转换运动学可视化、调式走向编排、Capo 智能换调、右手节奏爬坡与五大 CAGED 指型音阶互动练习工作台" />
-    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2318181b'/%3E%3Cpath d='M16 20h32M16 32h32M16 44h32' stroke='%2352525b' stroke-width='2.5' stroke-linecap='round'/%3E%3Ccircle cx='24' cy='20' r='5' fill='%2310b981'/%3E%3Ccircle cx='40' cy='32' r='5' fill='%233b82f6'/%3E%3Ccircle cx='32' cy='44' r='5' fill='%23f59e0b'/%3E%3C/svg%3E" />
-    <title>吉他和弦转换与五大指型实验室 · Guitar Transition & CAGED Studio</title>
+    <meta name="description" content="一站式吉他交互式练习工作台：调式和声编排、Capo 智能换调、和弦转换运动学、右手节奏律动与 A/B 对比编辑实验室、五大 CAGED 指型音阶。" />
+    <link id="app-favicon" rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='1' y='1' width='62' height='62' rx='14' fill='%23f6efe3' stroke='%23ded4c2' stroke-width='2'/%3E%3Cpath d='M16 20h32M16 32h32M16 44h32' stroke='%23b5a690' stroke-width='2.5' stroke-linecap='round'/%3E%3Ccircle cx='24' cy='20' r='5' fill='%23059669'/%3E%3Ccircle cx='40' cy='32' r='5' fill='%232563eb'/%3E%3Ccircle cx='32' cy='44' r='5' fill='%23d97706'/%3E%3C/svg%3E" />
+    <title>Guitar Studio · 和声转换、节奏律动与 CAGED 音阶实验室</title>
     <script>
       (function () {
         try {
@@ -15,7 +15,16 @@
             (saved === 'system' &&
               window.matchMedia &&
               window.matchMedia('(prefers-color-scheme: dark)').matches);
-          if (isDark) document.documentElement.classList.add('dark');
+          if (isDark) {
+            document.documentElement.classList.add('dark');
+            var fav = document.getElementById('app-favicon');
+            if (fav) {
+              fav.setAttribute(
+                'href',
+                "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2318181b'/%3E%3Cpath d='M16 20h32M16 32h32M16 44h32' stroke='%2352525b' stroke-width='2.5' stroke-linecap='round'/%3E%3Ccircle cx='24' cy='20' r='5' fill='%2310b981'/%3E%3Ccircle cx='40' cy='32' r='5' fill='%233b82f6'/%3E%3Ccircle cx='32' cy='44' r='5' fill='%23f59e0b'/%3E%3C/svg%3E"
+              );
+            }
+          }
         } catch (e) {}
       })();
     </script>

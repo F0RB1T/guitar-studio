@@ -4,7 +4,7 @@
   "version": "1.0.0",
   "license": "MIT",
   "type": "module",
-  "description": "吉他和弦转换与五大指型实验室 (Guitar Transition & CAGED Studio)",
+  "description": "Guitar Studio — 和声转换、右手节奏律动与五大 CAGED 音阶交互式实验室",
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",

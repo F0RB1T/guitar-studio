@@ -18,11 +18,11 @@ export type StepTagKey =
   | 'manualAudition';
 
 export const FINGER_NAMES_I18N: Record<Locale, Record<FingerId, string>> = {
-  'zh-CN': { 1: '食指 1', 2: '中指 2', 3: '无名指 3', 4: '小指 4', T: '大拇指 T' },
-  'zh-TW': { 1: '食指 1', 2: '中指 2', 3: '無名指 3', 4: '小指 4', T: '大拇指 T' },
-  en: { 1: 'Index 1', 2: 'Middle 2', 3: 'Ring 3', 4: 'Pinky 4', T: 'Thumb T' },
-  ja: { 1: '人差し指 1', 2: '中指 2', 3: '薬指 3', 4: '小指 4', T: '親指 T' },
-  ko: { 1: '검지 1', 2: '중지 2', 3: '약지 3', 4: '소지 4', T: '엄지 T' },
+  'zh-CN': { 1: '食指', 2: '中指', 3: '无名指', 4: '小指', T: '大拇指' },
+  'zh-TW': { 1: '食指', 2: '中指', 3: '無名指', 4: '小指', T: '大拇指' },
+  en: { 1: 'Index', 2: 'Middle', 3: 'Ring', 4: 'Pinky', T: 'Thumb' },
+  ja: { 1: '人差し指', 2: '中指', 3: '薬指', 4: '小指', T: '親指' },
+  ko: { 1: '검지', 2: '중지', 3: '약지', 4: '소지', T: '엄지' },
 };
 
 export const HARMONIC_FUNC_I18N: Record<Locale, Record<HarmonicFunction, string>> = {
@@ -779,8 +779,22 @@ export const RHYTHM_PATTERN_I18N: Record<
     'zh-CN': { name: '华尔兹 3/4 扫弦' },
     'zh-TW': { name: '華爾滋 3/4 刷弦' },
     en: { name: 'Waltz 3/4 Strum' },
-    ja: { name: 'ワルツ 3/4 弾き' },
+    ja: { name: 'ワルツ 3/4 ストローク' },
     ko: { name: '왈츠 3/4 스트로크' },
+  },
+  'strum-16-front8-back16': {
+    'zh-CN': { name: '16分前八后十六' },
+    'zh-TW': { name: '16分前八後十六' },
+    en: { name: '16th (8th+16ths)' },
+    ja: { name: '16ビート (8分+16分×2)' },
+    ko: { name: '16비트 (8+16×2)' },
+  },
+  'strum-16-dotted-beat2': {
+    'zh-CN': { name: '16分第2拍前附点' },
+    'zh-TW': { name: '16分第2拍前附點' },
+    en: { name: '16th Dotted Beat 2' },
+    ja: { name: '16ビート (2拍付点)' },
+    ko: { name: '16비트 (2박 점8분)' },
   },
   'classic-arp': {
     'zh-CN': { name: '经典分解 53231323', subtitle: '根-3-2-3-1-3-2-3' },
@@ -793,36 +807,50 @@ export const RHYTHM_PATTERN_I18N: Record<
     'zh-CN': { name: '抒情折返分解', subtitle: '根-3-2-1-2-3-2-3' },
     'zh-TW': { name: '抒情折返分解', subtitle: '根-3-2-1-2-3-2-3' },
     en: { name: 'Ballad Wave Arp', subtitle: 'B-3-2-1-2-3-2-3' },
-    ja: { name: 'バラード往復', subtitle: 'B-3-2-1-2-3-2-3' },
-    ko: { name: '발라드 왕복 분해', subtitle: '근-3-2-1-2-3-2-3' },
+    ja: { name: 'バラード往復アルペジオ', subtitle: 'B-3-2-1-2-3-2-3' },
+    ko: { name: '발라드 왕복 아르페지오', subtitle: '근-3-2-1-2-3-2-3' },
   },
   'dyad-pinch-arp': {
     'zh-CN': { name: '柱式双音分解', subtitle: '根-3-(12)-3 ×2' },
     'zh-TW': { name: '柱式雙音分解', subtitle: '根-3-(12)-3 ×2' },
     en: { name: 'Pinch Dyad Arp', subtitle: 'B-3-(12)-3 ×2' },
     ja: { name: '2音同時つま弾き', subtitle: 'B-3-(12)-3 ×2' },
-    ko: { name: '더블스톱 분해', subtitle: '근-3-(12)-3 ×2' },
+    ko: { name: '더블스톱 아르페지오', subtitle: '근-3-(12)-3 ×2' },
   },
   'flowing-asc-arp': {
     'zh-CN': { name: '流行流动分解', subtitle: '根-3-2-1-3-2-1-2' },
     'zh-TW': { name: '流行流動分解', subtitle: '根-3-2-1-3-2-1-2' },
     en: { name: 'Flowing Pop Arp', subtitle: 'B-3-2-1-3-2-1-2' },
     ja: { name: '流れるポップス', subtitle: 'B-3-2-1-3-2-1-2' },
-    ko: { name: '플로잉 팝 분해', subtitle: '근-3-2-1-3-2-1-2' },
+    ko: { name: '플로잉 팝 아르페지오', subtitle: '근-3-2-1-3-2-1-2' },
   },
   'waltz-34-arp': {
     'zh-CN': { name: '华尔兹 3/4 分解', subtitle: '根-3-2-1-2-3' },
     'zh-TW': { name: '華爾滋 3/4 分解', subtitle: '根-3-2-1-2-3' },
     en: { name: 'Waltz 3/4 Arp', subtitle: 'B-3-2-1-2-3' },
-    ja: { name: 'ワルツ 3/4 分解', subtitle: 'B-3-2-1-2-3' },
-    ko: { name: '왈츠 3/4 분해', subtitle: '근-3-2-1-2-3' },
+    ja: { name: 'ワルツ 3/4 アルペジオ', subtitle: 'B-3-2-1-2-3' },
+    ko: { name: '왈츠 3/4 아르페지오', subtitle: '근-3-2-1-2-3' },
   },
   'blues-68-arp': {
     'zh-CN': { name: '6/8 蓝调分解', subtitle: '根-4-3-2-1-2' },
     'zh-TW': { name: '6/8 藍調分解', subtitle: '根-4-3-2-1-2' },
     en: { name: '6/8 Blues Arp', subtitle: 'B-4-3-2-1-2' },
-    ja: { name: '6/8 ブルース分解', subtitle: 'B-4-3-2-1-2' },
-    ko: { name: '6/8 블루스 분해', subtitle: '근-4-3-2-1-2' },
+    ja: { name: '6/8 ブルースアルペジオ', subtitle: 'B-4-3-2-1-2' },
+    ko: { name: '6/8 블루스 아르페지오', subtitle: '근-4-3-2-1-2' },
+  },
+  'arp-thumb-pinch': {
+    'zh-CN': { name: '强拍抓弦分解', subtitle: '(根1)-3-2-3-1-3-2-3' },
+    'zh-TW': { name: '強拍抓弦分解', subtitle: '(根1)-3-2-3-1-3-2-3' },
+    en: { name: 'Beat-1 Pinch Arp', subtitle: '(B+1)-3-2-3-1-3-2-3' },
+    ja: { name: '1拍目同時つま弾き', subtitle: '(B+1)-3-2-3-1-3-2-3' },
+    ko: { name: '첫박 동시 뜯기', subtitle: '(근1)-3-2-3-1-3-2-3' },
+  },
+  'arp-16-folk': {
+    'zh-CN': { name: '16分细密分解', subtitle: '根323 1323 ×2' },
+    'zh-TW': { name: '16分細密分解', subtitle: '根323 1323 ×2' },
+    en: { name: '16th Folk Arpeggio', subtitle: 'B323 1323 ×2' },
+    ja: { name: '16分アルペジオ', subtitle: 'B323 1323 ×2' },
+    ko: { name: '16비트 아르페지오', subtitle: '근323 1323 ×2' },
   },
 };
 
@@ -833,24 +861,25 @@ export function translateRhythmStepLabel(label: string, locale: Locale): string 
     if (locale === 'ja') return 'B';
     return '근음';
   }
-  if (label === '1+2弦') {
-    if (locale === 'en') return 'S1+2';
-    if (locale === 'ja') return '1+2弦';
-    return '1+2현';
+  const bassPlusMatch = label.match(/^根\+(.+)$/);
+  if (bassPlusMatch) {
+    const rest = bassPlusMatch[1];
+    if (locale === 'en' || locale === 'ja') return `B+${rest}`;
+    return `근+${rest}`;
   }
-  const strMatch = label.match(/^(\d)弦$/);
-  if (strMatch) {
-    const n = strMatch[1];
-    if (locale === 'en') return `S${n}`;
-    if (locale === 'ja') return `${n}弦`;
-    return `${n}현`;
+  const multiStrMatch = label.match(/^([\d+]+)弦$/);
+  if (multiStrMatch) {
+    const nums = multiStrMatch[1];
+    if (locale === 'en') return `S${nums}`;
+    if (locale === 'ja') return `${nums}弦`;
+    return `${nums}현`;
   }
-  const muteMatch = label.match(/^(\d)\(切\)$/);
+  const muteMatch = label.match(/^(.+)\(切\)$/);
   if (muteMatch) {
-    const n = muteMatch[1];
-    if (locale === 'en') return `${n}(x)`;
-    if (locale === 'ja') return `${n}(×)`;
-    return `${n}(컷)`;
+    const beat = muteMatch[1];
+    if (locale === 'en') return `${beat}(x)`;
+    if (locale === 'ja') return `${beat}(×)`;
+    return `${beat}(컷)`;
   }
   return label;
 }
