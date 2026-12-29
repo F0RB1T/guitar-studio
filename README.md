@@ -1,6 +1,9 @@
 # Guitar Studio · 和声转换、节奏律动与 CAGED 音阶实验室
 
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-guitar.f0rb1t.com-10b981?style=flat-square)](https://guitar.f0rb1t.com)
+[![React 19](https://img.shields.io/badge/React-19-61dafb?style=flat-square&logo=react&logoColor=111827)](https://react.dev)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.8-3178c6?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org)
+[![Web Audio API](https://img.shields.io/badge/Audio-Web%20Audio%20API-f59e0b?style=flat-square)](https://developer.mozilla.org/en-US/docs/Web/API/Web_Audio_API)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue?style=flat-square)](./LICENSE)
 
 [中文](#中文) · [English](#english) · [Contributors](#contributors) · [License](#license)
@@ -9,66 +12,132 @@
 
 ## 中文
 
-一站式网页版吉他互动可视化练习工作台，覆盖调式和声走向与环形动态规划编排、24 大小调智能 Capo 换调、和弦转换运动学轨迹、右手节奏律动（单轨练习 / A/B 对比 / 六线谱手动编辑），以及五大 CAGED 指型音阶 15 分钟驾驶舱。
+**Guitar Studio** 是一站式网页版吉他交互式可视化练习工作台，集**调式和声编排**、**和弦转换运动学**、**右手节奏律动与 A/B 对比实验室**以及 **五大 CAGED 指型音阶驾驶舱**于一体。所有音色均通过浏览器原生 Web Audio API 实时合成，零外部音频依赖，开箱即用。
 
 - **在线体验**：https://guitar.f0rb1t.com
 
-### 核心功能
+### 四大工作区一览
 
-- **调式和声编排**：9 大常用调式（6 大调 + 3 小调）顺阶与借用和弦矩阵（阿拉伯数字级数标注）、24 套调内经典走向模板（14 大调 + 10 小调，含全调斜杠低音阶梯下行）、整段连贯演示、环形 DP 全局最优连环指法算法、快捷文本粘贴解析、本地 `localStorage` 歌单收藏。
-- **Capo 智能换调推荐器**：24 大小调原调换算与 7 大难按调快捷入口，全链路联动音频移调、指板琥珀金属 Capo 夹与实音标签。
-- **双和弦运动学精析**：高精度 SVG 动态指板、逐帧进度拖动与 0.5x 慢镜、锚点呼吸环 / 同弦滑轨 / 跨弦贝塞尔弧线 / 横按胶囊形变、逐指动作拆解与竖向迷你和弦图速查。
-- **右手节奏律动与对比实验室**：内置 16 种扫弦与分解节奏型（含十六分音符前八后十六 / 前附点、切音律动、强拍抓弦、华尔兹 3/4 与 6/8 蓝调分解），支持「单轨练习」手动选型与「A/B 对比」12 组内置对比课题（覆盖扫弦、分解与主副歌衔接）；配备 6 弦动态扫拨动画、标准六线谱（TAB）同步步进网格、手动点击编辑并持久化自定义节奏、单拍切片循环、弦区层次切换、实时节奏口诀，以及与「调式和声」/「和弦转换」双和弦指型及 Capo 的双向联动。
-- **和弦练习器与变速爬坡**：在调式和声与和弦转换页内嵌 16 种节奏型循环伴奏、顺势/交替拨弦切换、标准六线谱扫弦箭头与换指前闪烁预警。
-- **五大 CAGED 指型音阶实验室**：Mi / Sol / La / Si-Do / Re 五大指型与 12 大调移调、自然大调 / 五声 / 布鲁斯切换、单指型与 0–15 品全景视图、三度模进同品滚指预警、移调盲找抽题、Web Audio 环境垫音 Pad 与 15 分钟四阶段倒计时驾驶舱。
-- **多语言与主题适配**：内置 5 种界面语言（简体中文 / 繁體中文 / English / 日本語 / 한국어），支持跟随系统 / 白天 / 夜晚主题并自动持久化至浏览器。
-- **零外部音频依赖**：全部拨弦、扫弦、节拍器与垫音均由浏览器原生 Web Audio API 实时合成。
+| 工作区 | 核心定位 | 关键能力 |
+| :--- | :--- | :--- |
+| **调式和声** | 顺阶和声编排与变调夹换调 | 9 大常用调式矩阵、24 套经典走向模板、环形 DP 最优指法、24 大小调智能 Capo 推荐、整段连贯演示与歌单收藏 |
+| **和弦转换** | 双和弦运动学轨迹精析 | 65 个和弦 / 106 种指型、高精度动态 SVG 指板、锚点 / 滑轨 / 跨弦 / 横按可视化、0.5x 慢镜与逐指动作拆解 |
+| **节奏律动** | 右手扫弦与分解交互实验室 | 单轨练习手选 16 种节奏型、A/B 对比 12 组内置课题、6 弦实时扫拨动画、可编辑六线谱（TAB）、双向联动和声走向与和弦转换 |
+| **CAGED 音阶** | 五大指型移调与系统化训练 | Mi / Sol / La / Si-Do / Re 五大指型 × 12 大调、自然大调 / 五声 / 布鲁斯、三度模进滚指预警、盲找抽题、垫音 Pad 与 15 分钟驾驶舱 |
 
-### 本地开发
+### 核心功能详解
+
+- **调式和声与环形 DP 编排**
+  - 内置 9 大常用吉他指法调（6 大调 `C/G/D/A/E/F` + 3 小调 `Am/Em/Dm`）顺阶与借用和弦矩阵，采用直观的阿拉伯数字级数标注。
+  - 提供 24 套调内经典和弦走向模板（14 大调 + 10 小调，涵盖斜杠低音阶梯下行、卡农进行、安达卢西亚进行等），支持整段连贯示范播放、快捷文本粘贴解析和弦序列，以及基于 `localStorage` 的自定义歌单收藏。
+  - 内置环形动态规划（Circular DP）算法，自动为整段循环进行求解全局换指成本最低的连环指型组合。
+- **24 大小调 Capo 智能换调推荐器**
+  - 覆盖全部 24 个大小调原调换算，提供 7 大难按调（`Bb / Eb / Ab / B / Cm / Fm / Gm`）一键推荐方案。
+  - 全链路联动 Web Audio 实音移调、指板琥珀金属 Capo 夹渲染及实音和弦标注。
+- **双和弦运动学可视化与内嵌节奏训练器**
+  - 内置 65 个常用和弦、106 种开放/横按/高把位指型及 8 组典型转换预设；支持指法 / 音名 / 唱名 / 音程 4 种指板标注模式切换。
+  - SVG 动态指板支持逐帧拖动与 0.5x 慢速演示，直观呈现保留锚点呼吸环、同弦滑轨、跨弦贝塞尔弧线、横按胶囊形变、逐指动作拆解与竖向迷你和弦图。
+  - 调式和声与和弦转换页均内嵌 16 种节奏型循环伴奏与变速爬坡（Speed Trainer），支持顺势/交替拨弦规则、标准六线谱/手部扫弦箭头切换与换指前闪烁预警，并可一键携带当前节奏型与和弦跳转至节奏实验室。
+- **右手节奏律动与 A/B 对比实验室**
+  - **单轨练习 & A/B 对比双模式**：单轨模式支持按「全部 / 扫弦 / 分解 / 自定义」手动点选 16 种内置节奏型（8 种扫弦 + 8 种分解，含十六分音符前八后十六、第 2 拍前附点、切音律动、强拍抓弦、3/4 华尔兹与 6/8 蓝调分解）及自定义节奏；对比模式保留 12 组精选课题（扫弦 5 组、分解 5 组、分解⇄扫弦主副歌衔接 2 组），支持仅播 A / 仅播 B / A-B 自动交替、红框差异标注与轨道互换。
+  - **实时 6 弦舞台与可编辑六线谱（TAB）**：主题适配的 Canvas 6 弦舞台实时呈现拨片上下挥动、虚挥（空扫）提示、指弹 `P / i / m / a` 拨弦定位与琴弦震动反馈；下方同步渲染标准六线谱（`↑` 下扫 / `↓` 上扫 / `×` 切音）与步进网格，支持点按单步试听、空格播放/暂停，以及切换「手动编辑」模式自由修改扫弦动作、重音、多弦抓弦、拍号网格（`4/4·16` / `4/4·8` / `3/4·6` / `6/8·6`）并持久化保存至 `localStorage`。
+  - **精细化练习工具与跨模块双向联动**：支持单拍切片循环（循环第 1–4 拍）、分层弦区 / 全弦均扫切换、节拍器与细分滴答、实时高亮的可点击节奏口诀，并支持在**「调内走向」**与**「和弦转换」**之间一键切换——完整联动和弦转换页中选中的两个和弦及精确指型，同时联动全局 Capo 移调。
+- **五大 CAGED 指型音阶实验室**
+  - 覆盖 Mi / Sol / La / Si-Do / Re 五大指型与 12 大调实时移调（同步标示关系自然小调），支持自然大调（7 音）/ 五声音阶（5 音）/ 布鲁斯（+b3/b5）切换、单指型特写与 0–15 品全景视图、CAGED 和弦轮廓虚线圈与 1·3·5 三和弦内音高亮。
+  - 内置 4 大日常训练模块（基础音阶上下行、三度模进与同品滚指预警、全指板移调盲找抽题、环境垫音 Pad 与五声乐句示范）、实时交替拨弦大屏与 15 分钟四阶段倒计时驾驶舱。
+- **多语言、多主题与零依赖音频引擎**
+  - 完整支持 5 种界面与乐理数据语言（简体中文 / 繁體中文 / English / 日本語 / 한국어），支持跟随系统 / 浅色（暖枫木指板）/ 深色（玫瑰木指板）主题并自动持久化。
+  - 内置纯 Web Audio API 实时音频合成器，覆盖拨弦、分层扫弦、闷音切音、强弱节拍器、细分滴答与和声垫音 Pad。
+
+### 技术栈与目录结构
+
+- **前端框架**：React 19 + TypeScript 5.8 + Vite 6 + Tailwind CSS 4 + Lucide Icons
+- **音频引擎**：原生 Web Audio API（零外部采样文件）
+- **部署托管**：Cloudflare Workers Static Assets（`wrangler.jsonc`）
+
+```text
+src/
+├── components/        # 四大工作区视图、动态 SVG 指板、节奏实验室与六线谱组件
+├── data/              # 65 和弦/106 指型、调式模板、16 节奏型、12 对比课题、CAGED 音阶
+├── engine/            # Web Audio 实时合成器、环形 DP 运动学分析、Capo 换调优化器
+└── i18n/              # 5 语言界面与乐理/指型翻译体系
+```
+
+### 本地开发与部署
 
 ```bash
 npm install
-npm run dev
+npm run dev        # 启动本地开发服务器
+npm run typecheck  # TypeScript 类型检查
+npm run build      # 生产构建（输出至 dist/）
+npm run preview    # 本地预览构建产物
 ```
 
-### 生产构建与 Cloudflare 部署
-
-```bash
-npm run build
-```
-
-静态输出目录为 `dist/`，已内置 `wrangler.jsonc`（含 SPA 回退与 `guitar.f0rb1t.com` 自定义域名配置），可通过 GitHub 仓库接入 Cloudflare Workers Builds 自动部署（构建命令 `npm run build`，部署命令 `npx wrangler deploy`）。
+已内置 `wrangler.jsonc`（配置了 SPA 路由回退与 `guitar.f0rb1t.com` 自定义域名），可直接通过 GitHub 接入 Cloudflare Workers Builds 自动部署（构建命令 `npm run build`，部署命令 `npx wrangler deploy`）。
 
 ---
 
 ## English
 
-An all-in-one interactive web studio for guitar practice and fretboard visualization—combining diatonic harmony arranging with cyclic dynamic programming, smart Capo transposition across all 24 major/minor keys, chord transition kinematics, a dedicated Right-Hand Rhythm Lab (single-pattern practice, A/B comparison, and live TAB rhythm editing), and a 15-minute CAGED five-shape scale cockpit.
+**Guitar Studio** is an all-in-one interactive web studio for guitar practice and fretboard visualization, uniting **Diatonic Harmony Arranging**, **Chord Transition Kinematics**, a **Right-Hand Rhythm & A/B Comparison Lab**, and a **CAGED Five-Shape Scale Cockpit**. All guitar tones, percussive mutes, clicks, and ambient pads are synthesized in real time via the browser's native Web Audio API with zero external audio assets.
 
 - **Live Demo**: https://guitar.f0rb1t.com
 
+### Four Workspaces at a Glance
+
+| Workspace | Focus | Key Capabilities |
+| :--- | :--- | :--- |
+| **Diatonic Harmony** | Progression arranging & Capo transposition | 9 common guitar keys, 24 progression templates, cyclic DP voicing-chain solver, 24-key smart Capo transposer, full-sequence demo, saved playlists |
+| **Chord Transitions** | Two-chord transition kinematics | 65 chords / 106 voicings, interactive SVG fretboard, anchor / slide / jump / barre visualization, 0.5x slow motion, per-finger breakdown |
+| **Rhythm Lab** | Right-hand strumming & arpeggio lab | Single-pattern mode (16 built-in + custom patterns), A/B compare mode (12 curated studies), 6-string live pick/PIMA animation, editable TAB grid, two-way chord & pair sync |
+| **CAGED Scales** | Five-shape transposition & daily drills | Mi / Sol / La / Si-Do / Re shapes × 12 keys, Major / Pentatonic / Blues, thirds with finger-roll alerts, blind quiz, ambient drone Pad, 15-min practice cockpit |
+
 ### Core Features
 
-- **Diatonic Harmony Arranger**: Diatonic and borrowed chord matrices with Arabic scale degrees across 9 common keys (6 major + 3 minor), 24 classic progression templates (14 major + 10 minor, including descending slash-bass lines), full-sequence demo playback, cyclic DP globally optimal voicing-chain solver, quick text-paste chord parser, and persistent `localStorage` playlists.
-- **Smart Capo Transposer**: Key conversion across all 24 major and minor keys with quick presets for 7 challenging keys, synced end-to-end with transposed Web Audio playback, an amber metallic Capo overlay on the fretboard, and concert-pitch labels.
-- **Two-Chord Kinematics Visualizer**: High-precision interactive SVG fretboard with frame scrubbing and 0.5x slow motion, pulsing anchor-finger rings, same-string slide rails, cross-string Bézier arcs, barre capsule morphing, per-finger action breakdowns, and compact vertical chord diagrams.
-- **Right-Hand Rhythm & A/B Comparison Lab**: 16 built-in strumming and fingerpicking patterns (including 16th-note grooves, dotted-8th syncopation, muted chucks, thumb-pinch arpeggios, 3/4 waltz, and 6/8 blues), supporting both **Single Pattern** practice and **A/B Compare** across 12 curated studies. Includes a real-time 6-string fretboard & pick/PIMA animation stage, synced standard TAB + clickable step grid, manual pattern editor with `localStorage` custom rhythm saving, beat-slice looping, layered string-zone dynamics, live vocalization mnemonics, and two-way sync with Diatonic Progressions, Chord Transition pairs (exact voicings), and Capo.
-- **Inline Rhythm & Tempo Ramp Trainer**: Embedded 16-pattern loop accompaniment inside Harmony and Transition tabs with economy/alternate picking rules, standard TAB strumming arrows, synced string-illumination playback, and pre-change flash alerts.
-- **Five CAGED Scale Shapes Studio**: Mi / Sol / La / Si-Do / Re shapes transposed across all 12 keys, major / pentatonic / blues modes, single-shape and 0–15 fret panoramic views, diatonic-thirds same-fret finger-roll warnings, blind transposition drills, Web Audio ambient drone pads, and a 15-minute 4-phase practice cockpit.
-- **Multi-Language & Theme Support**: Built-in localization for 5 languages (`zh-CN`, `zh-TW`, `en`, `ja`, `ko`) and persistent System / Light / Dark studio themes.
-- **Zero External Audio Dependencies**: All plucked notes, strums, metronome clicks, and ambient pads are synthesized in real time via the browser's native Web Audio API.
+- **Diatonic Harmony & Cyclic DP Arranger**
+  - Diatonic and borrowed chord matrices with Arabic scale degrees across 9 common fingered keys (6 major `C/G/D/A/E/F` + 3 minor `Am/Em/Dm`).
+  - 24 classic progression templates (14 major + 10 minor, including descending slash-bass lines, Canon, and Andalusian cadences), full-sequence demo playback, quick text-paste chord parser, and `localStorage` playlists.
+  - Built-in Cyclic Dynamic Programming (DP) solver that finds the globally lowest-cost voicing chain across an entire looping progression.
+- **Smart 24-Key Capo Transposer**
+  - Transposes across all 24 major and minor concert keys with one-click shortcuts for 7 challenging keys (`Bb / Eb / Ab / B / Cm / Fm / Gm`).
+  - Synced end-to-end with transposed Web Audio playback, an amber metallic Capo overlay on the fretboard, and concert-pitch chord labels.
+- **Two-Chord Kinematics Visualizer & Inline Rhythm Trainer**
+  - 65 chords, 106 voicings (open, barre, and upper-neck shapes), 8 curated transition presets, and 4 fretboard annotation modes (Finger / Note / Solfège / Interval).
+  - Frame-scrubbing SVG fretboard with 0.5x slow motion, pulsing anchor-finger rings, same-string slide rails, cross-string Bézier arcs, barre capsule morphing, per-finger action breakdowns, and vertical mini chord diagrams.
+  - Embedded 16-pattern loop accompaniment and Tempo Ramp (Speed Trainer) inside Harmony and Transition tabs, with economy/alternate picking rules, TAB vs. Hand arrow notation toggle, pre-change flash alerts, and one-click handoff into the Rhythm Lab.
+- **Right-Hand Rhythm & A/B Comparison Lab**
+  - **Single Pattern & A/B Compare Modes**: Practice any of 16 built-in patterns (8 strumming + 8 arpeggio, including 16th-note grooves, Beat-2 dotted-8th syncopation, muted chucks, thumb-pinch arpeggios, 3/4 waltz, and 6/8 blues) plus custom patterns filtered by All / Strum / Arpeggio / Custom, or switch to **A/B Compare** with 12 curated studies (5 strumming, 5 arpeggio, 2 pluck⇄strum transitions), Track A / Track B / A-B alternating playback, highlighted step diffs, and track swap/copy.
+  - **Live 6-String Stage & Editable Standard TAB**: Theme-matched Canvas stage animates pick trajectories, ghost air-swings, fingerstyle `P / i / m / a` strikes, and string vibrations in sync with standard TAB arrows (`↑` down / `↓` up / `×` mute) and clickable step cells. Toggle **Edit Pattern** mode to customize strums, accents, multi-string pinches, and meters (`4/4·16`, `4/4·8`, `3/4·6`, `6/8·6`), and save custom rhythms persistently to `localStorage`.
+  - **Focused Practice Tools & Two-Way Sync**: Beat-slice looping (loop any single beat), layered vs. full-sweep string-zone dynamics, metronome & subdivision ticks, clickable live vocalization mnemonics, Spacebar transport, and one-click switching between **Diatonic Progressions** and **Chord Transition Pairs** (preserving exact selected voicings and syncing two-way with the Chord Transitions tab and global Capo).
+- **Five CAGED Scale Shapes Studio**
+  - Mi / Sol / La / Si-Do / Re shapes transposed live across all 12 keys (with relative natural minors), Major / Pentatonic / Blues modes, single-box and 0–15 fret panoramic views, CAGED chord-outline overlays, and 1·3·5 triad highlights.
+  - 4 structured practice modules (scale runs, diatonic thirds with same-fret finger-roll warnings, blind transposition drills, ambient drone pad & pentatonic lick demos), an alternate-picking monitor, and a 15-minute 4-phase timer cockpit.
+- **Multi-Language, Studio Themes & Zero-Dependency Audio**
+  - Full localization across 5 languages (`zh-CN`, `zh-TW`, `en`, `ja`, `ko`) and persistent System / Light (warm spruce) / Dark (rosewood) studio themes.
+  - Pure Web Audio API synthesis engine for plucked notes, layered strums, muted chucks, metronome/subdivision clicks, and ambient drone pads.
 
-### Local Development
+### Tech Stack & Project Layout
+
+- **Frontend**: React 19 + TypeScript 5.8 + Vite 6 + Tailwind CSS 4 + Lucide Icons
+- **Audio Engine**: Native Web Audio API (no external audio sample files)
+- **Hosting**: Cloudflare Workers Static Assets (`wrangler.jsonc`)
+
+```text
+src/
+├── components/        # 4 workspaces, dynamic SVG fretboard, Rhythm Lab & TAB renderer
+├── data/              # 65 chords/106 voicings, keys/templates, 16 rhythms, 12 A/B presets, CAGED scales
+├── engine/            # Web Audio synth, cyclic DP kinematics analyzer, Capo optimizer
+└── i18n/              # 5-language UI, music-theory, and voicing translations
+```
+
+### Local Development & Deployment
 
 ```bash
 npm install
-npm run dev
-```
-
-### Production Build & Cloudflare Deployment
-
-```bash
-npm run build
+npm run dev        # Start local Vite dev server
+npm run typecheck  # Run TypeScript type check
+npm run build      # Build production assets to dist/
+npm run preview    # Preview production build locally
 ```
 
 Production static assets are emitted to `dist/`. The repository includes `wrangler.jsonc` (configured with SPA fallback and the `guitar.f0rb1t.com` custom domain) for automated deployments via Cloudflare Workers Builds (`npm run build` → `npx wrangler deploy`).
