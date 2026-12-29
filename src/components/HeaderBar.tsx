@@ -88,9 +88,9 @@ export function HeaderBar({
 
   return (
     <header className="sticky top-0 z-40 border-b border-zinc-200/90 bg-white/95 backdrop-blur-md dark:border-zinc-800/90 dark:bg-[#141417]/92">
-      <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-2.5 px-4 py-2.5 sm:px-6">
+      <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-2.5 px-4 py-2.5 sm:px-6 lg:grid lg:grid-cols-[1fr_auto_1fr]">
         {/* Brand Identity */}
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 lg:justify-self-start">
           <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-xl shadow-xs dark:ring-1 dark:ring-zinc-700/80">
             <GuitarFretboardLogo />
           </div>
@@ -107,7 +107,7 @@ export function HeaderBar({
         {/* Workspace Switcher */}
         <nav
           aria-label={t.header.navAria}
-          className="inline-flex items-center rounded-xl bg-zinc-100/95 p-1 dark:bg-zinc-800/75"
+          className="inline-flex items-center rounded-xl bg-zinc-100/95 p-1 dark:bg-zinc-800/75 lg:justify-self-center"
         >
           {TAB_ICONS.map(({ id, icon: Icon }) => {
             const active = activeTab === id;
@@ -132,7 +132,7 @@ export function HeaderBar({
         </nav>
 
         {/* Right Group: Capo Badge + Language Switcher + Graphical Theme Switcher */}
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 lg:justify-self-end">
           {capoFret > 0 && activeTab !== 'scales' && (
             <span className="hidden items-center rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-[13px] font-semibold tabular-nums text-amber-800 dark:border-amber-700/60 dark:bg-amber-950/50 dark:text-amber-300 sm:inline-flex">
               {t.header.capoBadge(capoFret)}

@@ -35,6 +35,8 @@
     font-family: "Inter", "PingFang SC", "PingFang TC", "Hiragino Sans GB", "Hiragino Kaku Gothic ProN", "Apple SD Gothic Neo", "Microsoft YaHei", "Malgun Gothic", system-ui, -apple-system, sans-serif;
     color: var(--studio-ink);
     background-color: var(--studio-bg);
+    overflow-y: scroll;
+    scrollbar-gutter: stable;
   }
 
   button,

@@ -1,6 +1,11 @@
 import { Gauge, Play, Square, Volume2, VolumeX, Zap } from 'lucide-react';
-import type { PickingRule, RhythmPattern, SpeedTrainerConfig } from '../types';
-import { RHYTHM_PATTERNS } from '../data/rhythms';
+import type {
+  PickingRule,
+  RhythmPattern,
+  SpeedTrainerConfig,
+  StrumArrowNotation,
+} from '../types';
+import { formatStrumSubtitle, RHYTHM_PATTERNS } from '../data/rhythms';
 import { useI18n } from '../i18n/context';
 
 interface RhythmTrainerProps {
@@ -9,6 +14,8 @@ interface RhythmTrainerProps {
   onPatternChange: (id: string) => void;
   pickingRule: PickingRule;
   onPickingRuleChange: (rule: PickingRule) => void;
+  strumNotation: StrumArrowNotation;
+  onStrumNotationChange: (next: StrumArrowNotation) => void;
   bpm: number;
   onBpmChange: (bpm: number) => void;
   metronomeOn: boolean;
@@ -28,6 +35,8 @@ export function RhythmTrainer({
   onPatternChange,
   pickingRule,
   onPickingRuleChange,
+  strumNotation,
+  onStrumNotationChange,
   bpm,
   onBpmChange,
   metronomeOn,
@@ -50,6 +59,10 @@ export function RhythmTrainer({
   const renderPatternButton = (pat: RhythmPattern) => {
     const active = pat.id === activePattern.id;
     const patText = getRhythmPatternText(pat);
+    const subtitle =
+      pat.category === 'strum'
+        ? formatStrumSubtitle(pat, strumNotation)
+        : patText.subtitle;
     return (
       <button
         key={pat.id}
@@ -82,7 +95,7 @@ export function RhythmTrainer({
               : 'text-zinc-500 dark:text-zinc-400'
           }`}
         >
-          {patText.subtitle}
+          {subtitle}
         </span>
       </button>
     );
@@ -173,8 +186,38 @@ export function RhythmTrainer({
       {/* Categorized 12 Built-in Rhythm Patterns: 6 Strumming + 6 Arpeggio/Plucking */}
       <div className="space-y-3">
         <div className="space-y-1.5">
-          <div className="text-[12px] font-semibold text-zinc-500 dark:text-zinc-400">
-            {t.rhythm.strumGroup}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="text-[12px] font-semibold text-zinc-500 dark:text-zinc-400">
+              {t.rhythm.strumGroup}
+            </div>
+            <div
+              role="group"
+              aria-label={t.rhythm.strumNotationAria}
+              className="inline-flex items-center rounded-lg bg-zinc-100/95 p-0.5 dark:bg-zinc-800/75"
+            >
+              <button
+                type="button"
+                onClick={() => onStrumNotationChange('tab')}
+                className={`rounded-md px-2 py-0.5 text-[11px] font-medium transition-colors ${
+                  strumNotation === 'tab'
+                    ? 'bg-white text-emerald-700 shadow-xs ring-1 ring-zinc-200/80 dark:bg-zinc-900 dark:text-emerald-300 dark:ring-zinc-700/80'
+                    : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
+                }`}
+              >
+                {t.rhythm.strumNotationTab}
+              </button>
+              <button
+                type="button"
+                onClick={() => onStrumNotationChange('hand')}
+                className={`rounded-md px-2 py-0.5 text-[11px] font-medium transition-colors ${
+                  strumNotation === 'hand'
+                    ? 'bg-white text-emerald-700 shadow-xs ring-1 ring-zinc-200/80 dark:bg-zinc-900 dark:text-emerald-300 dark:ring-zinc-700/80'
+                    : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
+                }`}
+              >
+                {t.rhythm.strumNotationHand}
+              </button>
+            </div>
           </div>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
             {strumPatterns.map(renderPatternButton)}
@@ -193,11 +236,20 @@ export function RhythmTrainer({
 
       {/* Live Beat Grid with ↓ / ↑ / × Direction Sync */}
       <div className="rounded-xl border border-zinc-200 bg-zinc-50/80 p-3 dark:border-zinc-800 dark:bg-zinc-900/60">
-        <div className="mb-2 flex items-center justify-between text-[12px] text-zinc-500 dark:text-zinc-400">
-          <span>
-            {t.rhythm.currentRulePrefix}
-            {pickingRule === 'economy' ? t.rhythm.ruleEconomyFull : t.rhythm.ruleAlternateFull}
-          </span>
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[12px] text-zinc-500 dark:text-zinc-400">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span>
+              {t.rhythm.currentRulePrefix}
+              {pickingRule === 'economy' ? t.rhythm.ruleEconomyFull : t.rhythm.ruleAlternateFull}
+            </span>
+            <span className="rounded-md bg-white/80 px-2 py-0.5 text-[11px] font-medium text-zinc-600 ring-1 ring-zinc-200/80 dark:bg-zinc-800/80 dark:text-zinc-300 dark:ring-zinc-700/70">
+              {activePattern.category === 'strum'
+                ? strumNotation === 'tab'
+                  ? t.rhythm.strumLegendTab
+                  : t.rhythm.strumLegendHand
+                : t.rhythm.pluckLegend}
+            </span>
+          </div>
           {prepWarning ? (
             <span className="animate-prep-flash inline-flex items-center gap-1 font-bold text-amber-700 dark:text-amber-400">
               <Zap className="h-3.5 w-3.5 fill-current" />
@@ -219,8 +271,20 @@ export function RhythmTrainer({
               pickingRule === 'economy' ? step.economyDir : step.alternateDir;
             const isActive = isPlaying && currentStepIdx === idx;
             const isLastBeatZone = idx >= activePattern.steps.length - activePattern.stepsPerBeat;
+            const useTabStrumArrows =
+              activePattern.category === 'strum' && strumNotation === 'tab';
             const dirSymbol =
-              step.type === 'mute' ? '×' : dir === 'D' ? '↓' : dir === 'U' ? '↑' : '·';
+              step.type === 'mute'
+                ? '×'
+                : dir === 'D'
+                  ? useTabStrumArrows
+                    ? '↑'
+                    : '↓'
+                  : dir === 'U'
+                    ? useTabStrumArrows
+                      ? '↓'
+                      : '↑'
+                    : '·';
 
             return (
               <div

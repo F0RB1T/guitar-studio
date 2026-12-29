@@ -8,6 +8,7 @@ import type {
   SavedPlaylist,
   ScaleType,
   SpeedTrainerConfig,
+  StrumArrowNotation,
   ThemePreference,
   WorkspaceTab,
 } from './types';
@@ -34,6 +35,25 @@ import { useI18n } from './i18n/context';
 
 const STORAGE_KEY_PLAYLISTS = 'guitar-studio:playlists:v1';
 const STORAGE_KEY_THEME = 'guitar-studio:theme:v1';
+const STORAGE_KEY_STRUM_NOTATION = 'guitar-studio:strum-notation:v1';
+
+function loadStrumNotation(): StrumArrowNotation {
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY_STRUM_NOTATION);
+    if (raw === 'tab' || raw === 'hand') return raw;
+  } catch {
+    // Ignore storage errors
+  }
+  return 'tab';
+}
+
+function saveStrumNotation(notation: StrumArrowNotation): void {
+  try {
+    window.localStorage.setItem(STORAGE_KEY_STRUM_NOTATION, notation);
+  } catch {
+    // Ignore storage errors
+  }
+}
 
 function loadThemePreference(): ThemePreference {
   try {
@@ -160,6 +180,13 @@ export function App() {
   // Rhythm Trainer & Speed Trainer State
   const [patternId, setPatternId] = useState<string>('folk-universal');
   const [pickingRule, setPickingRule] = useState<PickingRule>('economy');
+  const [strumNotation, setStrumNotation] = useState<StrumArrowNotation>(() =>
+    loadStrumNotation()
+  );
+
+  useEffect(() => {
+    saveStrumNotation(strumNotation);
+  }, [strumNotation]);
   const [bpm, setBpm] = useState<number>(84);
   const [metronomeOn, setMetronomeOn] = useState<boolean>(true);
   const [isLoopPlaying, setIsLoopPlaying] = useState<boolean>(false);
@@ -756,6 +783,8 @@ export function App() {
                   }}
                   pickingRule={pickingRule}
                   onPickingRuleChange={setPickingRule}
+                  strumNotation={strumNotation}
+                  onStrumNotationChange={setStrumNotation}
                   bpm={bpm}
                   onBpmChange={setBpm}
                   metronomeOn={metronomeOn}

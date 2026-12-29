@@ -161,6 +161,7 @@ export interface TransitionAnalysis {
 
 export type PickDirection = 'D' | 'U' | 'rest';
 export type PickingRule = 'economy' | 'alternate';
+export type StrumArrowNotation = 'tab' | 'hand';
 export type PluckTarget = 'bass' | 1 | 2 | 3 | 4 | 5 | 6;
 
 export interface RhythmStep {

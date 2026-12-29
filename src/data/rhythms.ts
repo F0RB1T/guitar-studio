@@ -1,4 +1,20 @@
-import type { RhythmPattern } from '../types';
+import type { RhythmPattern, StrumArrowNotation } from '../types';
+
+export function formatStrumSubtitle(
+  pattern: RhythmPattern,
+  notation: StrumArrowNotation
+): string {
+  const downArrow = notation === 'tab' ? '↑' : '↓';
+  const upArrow = notation === 'tab' ? '↓' : '↑';
+  return pattern.steps
+    .map((step) => {
+      if (step.type === 'mute') return '×';
+      if (step.economyDir === 'D') return downArrow;
+      if (step.economyDir === 'U') return upArrow;
+      return '·';
+    })
+    .join(' ');
+}
 
 export const RHYTHM_PATTERNS: RhythmPattern[] = [
   // ===================== 扫弦节奏 (Strumming · 6 种) =====================
@@ -6,7 +22,7 @@ export const RHYTHM_PATTERNS: RhythmPattern[] = [
     id: 'quarter-strum',
     category: 'strum',
     name: '四分扫弦',
-    subtitle: '↓ · ↓ · ↓ · ↓ ·',
+    subtitle: '↑ · ↑ · ↑ · ↑ ·',
     timeSignature: '4/4',
     stepsPerBar: 8,
     stepsPerBeat: 2,
@@ -25,7 +41,7 @@ export const RHYTHM_PATTERNS: RhythmPattern[] = [
     id: 'folk-universal',
     category: 'strum',
     name: '民谣万能扫弦',
-    subtitle: '↓ · ↓ ↑ · ↑ ↓ ↑',
+    subtitle: '↑ · ↑ ↓ · ↓ ↑ ↓',
     timeSignature: '4/4',
     stepsPerBar: 8,
     stepsPerBeat: 2,
@@ -44,7 +60,7 @@ export const RHYTHM_PATTERNS: RhythmPattern[] = [
     id: 'pop-eighth',
     category: 'strum',
     name: '流行八分推拍',
-    subtitle: '↓ ↑ ↓ ↑ ↓ ↑ ↓ ↑',
+    subtitle: '↑ ↓ ↑ ↓ ↑ ↓ ↑ ↓',
     timeSignature: '4/4',
     stepsPerBar: 8,
     stepsPerBeat: 2,
@@ -63,7 +79,7 @@ export const RHYTHM_PATTERNS: RhythmPattern[] = [
     id: 'chuck-funk',
     category: 'strum',
     name: '切音律动扫弦',
-    subtitle: '↓ ↑ × ↑ · ↑ × ↑',
+    subtitle: '↑ ↓ × ↓ · ↓ × ↓',
     timeSignature: '4/4',
     stepsPerBar: 8,
     stepsPerBeat: 2,
@@ -82,7 +98,7 @@ export const RHYTHM_PATTERNS: RhythmPattern[] = [
     id: 'ballad-push',
     category: 'strum',
     name: '抒情推进扫弦',
-    subtitle: '↓ · ↓ · ↓ ↑ ↓ ↑',
+    subtitle: '↑ · ↑ · ↑ ↓ ↑ ↓',
     timeSignature: '4/4',
     stepsPerBar: 8,
     stepsPerBeat: 2,
@@ -101,7 +117,7 @@ export const RHYTHM_PATTERNS: RhythmPattern[] = [
     id: 'waltz-34-strum',
     category: 'strum',
     name: '华尔兹 3/4 扫弦',
-    subtitle: '↓ · ↓ ↑ ↓ ↑',
+    subtitle: '↑ · ↑ ↓ ↑ ↓',
     timeSignature: '3/4',
     stepsPerBar: 6,
     stepsPerBeat: 2,

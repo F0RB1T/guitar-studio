@@ -162,6 +162,12 @@ export interface UiMessages {
     stopLoop: string;
     startLoop: string;
     strumGroup: string;
+    strumNotationAria: string;
+    strumNotationTab: string;
+    strumNotationHand: string;
+    strumLegendTab: string;
+    strumLegendHand: string;
+    pluckLegend: string;
     pluckGroup: string;
     currentRulePrefix: string;
     ruleEconomyFull: string;
@@ -417,6 +423,12 @@ export const UI_MESSAGES: Record<Locale, UiMessages> = {
       stopLoop: '停止跟练',
       startLoop: '开始循环跟练',
       strumGroup: '常用扫弦节奏（6 种）',
+      strumNotationAria: '扫弦箭头方向视角切换',
+      strumNotationTab: '六线谱 (↑下扫)',
+      strumNotationHand: '手势 (↓下扫)',
+      strumLegendTab: '↑ 下扫 (6→1) · ↓ 上扫 (1→6)',
+      strumLegendHand: '↓ 下扫 (6→1) · ↑ 上扫 (1→6)',
+      pluckLegend: '↓ 下拨 · ↑ 上拨',
       pluckGroup: '常用分解节奏（6 种）',
       currentRulePrefix: '当前规则：',
       ruleEconomyFull: '顺势拨弦 (Economy)',
@@ -679,6 +691,12 @@ export const UI_MESSAGES: Record<Locale, UiMessages> = {
       stopLoop: '停止跟練',
       startLoop: '開始循環跟練',
       strumGroup: '常用刷弦節奏（6 種）',
+      strumNotationAria: '刷弦箭頭方向視角切換',
+      strumNotationTab: '六線譜 (↑下刷)',
+      strumNotationHand: '手勢 (↓下刷)',
+      strumLegendTab: '↑ 下刷 (6→1) · ↓ 上刷 (1→6)',
+      strumLegendHand: '↓ 下刷 (6→1) · ↑ 上刷 (1→6)',
+      pluckLegend: '↓ 下撥 · ↑ 上撥',
       pluckGroup: '常用分解節奏（6 種）',
       currentRulePrefix: '目前規則：',
       ruleEconomyFull: '順勢撥弦 (Economy)',
@@ -943,6 +961,12 @@ export const UI_MESSAGES: Record<Locale, UiMessages> = {
       stopLoop: 'Stop Loop',
       startLoop: 'Start Loop',
       strumGroup: 'Strumming Patterns (6)',
+      strumNotationAria: 'Strum arrow notation view',
+      strumNotationTab: 'TAB (↑ Down)',
+      strumNotationHand: 'Hand (↓ Down)',
+      strumLegendTab: '↑ Down (6→1) · ↓ Up (1→6)',
+      strumLegendHand: '↓ Down (6→1) · ↑ Up (1→6)',
+      pluckLegend: '↓ Downpick · ↑ Uppick',
       pluckGroup: 'Arpeggio / Plucking Patterns (6)',
       currentRulePrefix: 'Rule: ',
       ruleEconomyFull: 'Economy Picking',
@@ -1206,6 +1230,12 @@ export const UI_MESSAGES: Record<Locale, UiMessages> = {
       stopLoop: '停止',
       startLoop: 'ループ開始',
       strumGroup: '定番ストローク（6種）',
+      strumNotationAria: 'ストローク矢印表記切替',
+      strumNotationTab: 'TAB譜 (↑ダウン)',
+      strumNotationHand: '手振り (↓ダウン)',
+      strumLegendTab: '↑ ダウン (6→1) · ↓ アップ (1→6)',
+      strumLegendHand: '↓ ダウン (6→1) · ↑ アップ (1→6)',
+      pluckLegend: '↓ ダウンピッキング · ↑ アップピッキング',
       pluckGroup: '定番アルペジオ（6種）',
       currentRulePrefix: '現在の規則：',
       ruleEconomyFull: 'エコノミーピッキング (Economy)',
@@ -1469,6 +1499,12 @@ export const UI_MESSAGES: Record<Locale, UiMessages> = {
       stopLoop: '연습 중지',
       startLoop: '루프 연습 시작',
       strumGroup: '필수 스트로크 패턴 (6종)',
+      strumNotationAria: '스트로크 화살표 표기 전환',
+      strumNotationTab: '타브악보 (↑다운)',
+      strumNotationHand: '손동작 (↓다운)',
+      strumLegendTab: '↑ 다운 (6→1) · ↓ 업 (1→6)',
+      strumLegendHand: '↓ 다운 (6→1) · ↑ 업 (1→6)',
+      pluckLegend: '↓ 다운피킹 · ↑ 업피킹',
       pluckGroup: '필수 아르페지오 패턴 (6종)',
       currentRulePrefix: '현재 규칙: ',
       ruleEconomyFull: '이코노미 피킹 (Economy)',
