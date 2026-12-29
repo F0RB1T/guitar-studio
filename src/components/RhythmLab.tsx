@@ -17,7 +17,14 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import type { ChordVoicing, PluckTarget, RhythmPattern, RhythmStep } from '../types';
+import type {
+  ChordVoicing,
+  PluckTarget,
+  ProgressionSlot,
+  RhythmPattern,
+  RhythmStep,
+  SavedPlaylist,
+} from '../types';
 import { ALL_CHORD_IDS, CHORD_DB } from '../data/chords';
 import {
   KEY_MODE_DB,
@@ -55,6 +62,8 @@ interface RhythmLabProps {
   onKeyChange: (nextKeyId: string) => void;
   selectedTemplateId: string;
   onApplyTemplate: (templateId: string) => void;
+  progressionSlots: ProgressionSlot[];
+  playlists: SavedPlaylist[];
   pairFromChordId: string;
   pairFromVoicingIdx: number;
   pairToChordId: string;
@@ -67,12 +76,13 @@ interface RhythmLabProps {
   isDark: boolean;
   initialCategory?: 'strum' | 'pluck' | null;
   initialPatternId?: string | null;
-  initialChordSource?: 'template' | 'pair';
+  initialChordSource?: 'template' | 'queue' | 'pair';
+  initialQueueSelection?: string;
 }
 
 type LabMode = 'single' | 'compare';
 type SinglePatternFilter = 'all' | 'strum' | 'pluck' | 'custom';
-type ChordSourceMode = 'template' | 'pair' | 'single';
+type ChordSourceMode = 'template' | 'queue' | 'pair' | 'single';
 type PlayMode = 'A' | 'B' | 'AB';
 type StringZoneMode = 'layered' | 'full';
 type MeterGridKey = '4/4-16' | '4/4-8' | '3/4-6' | '6/8-6';
@@ -361,6 +371,8 @@ export function RhythmLab({
   onKeyChange,
   selectedTemplateId,
   onApplyTemplate,
+  progressionSlots,
+  playlists,
   pairFromChordId,
   pairFromVoicingIdx,
   pairToChordId,
@@ -374,6 +386,7 @@ export function RhythmLab({
   initialCategory,
   initialPatternId,
   initialChordSource,
+  initialQueueSelection,
 }: RhythmLabProps) {
   const {
     locale,
@@ -381,6 +394,7 @@ export function RhythmLab({
     getRhythmPatternText,
     getRhythmStepLabel,
     getTemplateText,
+    getPlaylistText,
     getVoicingText,
     formatKeyName,
   } = useI18n();
@@ -452,6 +466,10 @@ export function RhythmLab({
   const [bpm, setBpm] = useState<number>(defaultPreset.defaultBpm);
   const [chordSource, setChordSource] = useState<ChordSourceMode>(
     () => initialChordSource ?? 'template'
+  );
+  /** '__live_queue__' = live progressionSlots from 调式和声; 'pl:<id>' = saved/built-in playlist */
+  const [queueSelection, setQueueSelection] = useState<string>(
+    () => initialQueueSelection || '__live_queue__'
   );
   /** When chordSource === 'single', holds the single chord chosen from the quick chord dropdown */
   const [singleChordId, setSingleChordId] = useState<string | null>(null);
@@ -525,10 +543,24 @@ export function RhythmLab({
     [matchingTemplates, selectedTemplateId]
   );
 
-  // Build active chord sequence (single chord, synced PairView chord pair, or diatonic progression template)
+  // Build active chord sequence (single chord, synced live custom queue / saved playlist, synced PairView pair, or diatonic template)
   const effectiveCapo = applyCapo ? capoFret : 0;
   const pairFromName = CHORD_DB[pairFromChordId]?.name ?? pairFromChordId;
   const pairToName = CHORD_DB[pairToChordId]?.name ?? pairToChordId;
+
+  const selectedPlaylist: SavedPlaylist | null = useMemo(() => {
+    if (!queueSelection.startsWith('pl:')) return null;
+    const plId = queueSelection.slice(3);
+    return playlists.find((pl) => pl.id === plId) ?? null;
+  }, [queueSelection, playlists]);
+
+  const effectiveQueueSelection = selectedPlaylist ? queueSelection : '__live_queue__';
+
+  const formatChainPreview = (chordIds: string[], maxItems = 6) => {
+    const names = chordIds.map((cid) => CHORD_DB[cid]?.name ?? cid);
+    if (names.length <= maxItems) return names.join(' → ');
+    return `${names.slice(0, maxItems).join(' → ')} → …`;
+  };
 
   const chordSequence = useMemo(() => {
     const makeEntry = (cid: string, voicingIdx = 0) => {
@@ -549,6 +581,13 @@ export function RhythmLab({
       return [makeEntry(singleChordId)];
     }
 
+    if (chordSource === 'queue') {
+      const srcSlots = selectedPlaylist ? selectedPlaylist.slots : progressionSlots;
+      const valid = srcSlots.filter((s) => Boolean(CHORD_DB[s.chordId]));
+      if (valid.length === 0) return [makeEntry('C')];
+      return valid.map((s) => makeEntry(s.chordId, s.voicingIdx));
+    }
+
     if (chordSource === 'pair') {
       return [
         makeEntry(pairFromChordId, pairFromVoicingIdx),
@@ -562,6 +601,8 @@ export function RhythmLab({
   }, [
     chordSource,
     singleChordId,
+    selectedPlaylist,
+    progressionSlots,
     pairFromChordId,
     pairFromVoicingIdx,
     pairToChordId,
@@ -639,9 +680,28 @@ export function RhythmLab({
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const canvasWrapRef = useRef<HTMLDivElement | null>(null);
+  const chordStripRef = useRef<HTMLDivElement | null>(null);
+  const chordPillRefs = useRef<(HTMLDivElement | null)[]>([]);
   const schedulerTimerRef = useRef<number | null>(null);
   const auditionTimeoutRef = useRef<number | null>(null);
   const visualQueueRef = useRef<VisualQueueEvent[]>([]);
+
+  // Auto-scroll horizontal chord strip in Practice Console when playing long custom/playlist progressions
+  useEffect(() => {
+    const container = chordStripRef.current;
+    const pill = chordPillRefs.current[visualState.chordSlotIdx];
+    if (!container || !pill || container.scrollWidth <= container.clientWidth) return;
+    const pillRect = pill.getBoundingClientRect();
+    const contRect = container.getBoundingClientRect();
+    const targetLeft =
+      container.scrollLeft +
+      (pillRect.left - contRect.left) -
+      (contRect.width - pillRect.width) / 2;
+    container.scrollTo({
+      left: Math.max(0, targetLeft),
+      behavior: 'smooth',
+    });
+  }, [visualState.chordSlotIdx, chordSequence.length]);
 
   const schedStateRef = useRef({
     isPlaying: false,
@@ -2211,8 +2271,8 @@ export function RhythmLab({
     }
   };
 
-  // Switch between Diatonic Progression Templates and Synced Chord Transition Pair
-  const handleSwitchChordSource = (next: 'template' | 'pair') => {
+  // Switch between Diatonic Progression Templates, Synced Custom Queue/Playlists, and Synced Pair
+  const handleSwitchChordSource = (next: 'template' | 'queue' | 'pair') => {
     setChordSource(next);
     setSingleChordId(null);
     schedStateRef.current.barCount = 0;
@@ -3255,52 +3315,128 @@ export function RhythmLab({
 
           <div className="space-y-3">
             <div className="space-y-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                {/* Chord Source Switch: Diatonic Progression vs Synced Chord Transition Pair */}
-                <div className="inline-flex rounded-lg bg-zinc-100/95 p-0.5 dark:bg-zinc-800/80">
-                  <button
-                    type="button"
-                    onClick={() => handleSwitchChordSource('template')}
-                    className={`rounded-md px-2 py-1 text-[11px] font-semibold transition-colors ${
-                      chordSource === 'template'
-                        ? 'bg-white text-emerald-700 shadow-xs ring-1 ring-zinc-200/80 dark:bg-zinc-900 dark:text-emerald-300 dark:ring-zinc-700/80'
-                        : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
-                    }`}
-                  >
-                    {t.rhythmLab.chordSourceTemplate}
-                  </button>
-                  <button
-                    type="button"
-                    title={`${pairFromName} ⇄ ${pairToName}`}
-                    onClick={() => handleSwitchChordSource('pair')}
-                    className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold transition-colors ${
-                      chordSource === 'pair'
-                        ? 'bg-white text-emerald-700 shadow-xs ring-1 ring-zinc-200/80 dark:bg-zinc-900 dark:text-emerald-300 dark:ring-zinc-700/80'
-                        : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
-                    }`}
-                  >
-                    <span>{t.rhythmLab.chordSourcePair}</span>
-                    {chordSource !== 'pair' && (
-                      <span className="max-w-[74px] truncate font-mono text-[10px] font-medium opacity-75">
-                        {pairFromName}⇄{pairToName}
-                      </span>
-                    )}
-                  </button>
-                </div>
+              {/* Full-Width 3-Way Chord Source Switch (Priority: Custom/Playlists -> Diatonic -> Pair) */}
+              <div className="grid grid-cols-3 gap-1 rounded-xl bg-zinc-100/95 p-1 dark:bg-zinc-800/80">
+                <button
+                  type="button"
+                  onClick={() => handleSwitchChordSource('queue')}
+                  className={`rounded-lg px-2 py-1.5 text-[12px] font-semibold transition-all ${
+                    chordSource === 'queue'
+                      ? 'bg-white text-emerald-700 shadow-xs ring-1 ring-zinc-200/80 dark:bg-zinc-900 dark:text-emerald-300 dark:ring-zinc-700/80'
+                      : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
+                  }`}
+                >
+                  {t.rhythmLab.chordSourceQueue}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSwitchChordSource('template')}
+                  className={`rounded-lg px-2 py-1.5 text-[12px] font-semibold transition-all ${
+                    chordSource === 'template'
+                      ? 'bg-white text-emerald-700 shadow-xs ring-1 ring-zinc-200/80 dark:bg-zinc-900 dark:text-emerald-300 dark:ring-zinc-700/80'
+                      : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
+                  }`}
+                >
+                  {t.rhythmLab.chordSourceTemplate}
+                </button>
+                <button
+                  type="button"
+                  title={`${pairFromName} ⇄ ${pairToName}`}
+                  onClick={() => handleSwitchChordSource('pair')}
+                  className={`rounded-lg px-2 py-1.5 text-[12px] font-semibold transition-all ${
+                    chordSource === 'pair'
+                      ? 'bg-white text-emerald-700 shadow-xs ring-1 ring-zinc-200/80 dark:bg-zinc-900 dark:text-emerald-300 dark:ring-zinc-700/80'
+                      : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
+                  }`}
+                >
+                  {t.rhythmLab.chordSourcePair}
+                </button>
+              </div>
 
-                {chordSource === 'pair' ? (
+              {chordSource === 'pair' ? (
+                <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-1.5">
+                  <select
+                    aria-label={t.pair.selectFromChordAria}
+                    value={pairFromChordId}
+                    onChange={(e) => {
+                      schedStateRef.current.barCount = 0;
+                      onChangePairFromChord(e.target.value);
+                    }}
+                    className="h-[38px] w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 text-[13px] font-bold text-zinc-900 focus:border-emerald-500 focus:outline-none dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+                  >
+                    {ALL_CHORD_IDS.map((cid) => (
+                      <option key={cid} value={cid}>
+                        {CHORD_DB[cid].name}
+                      </option>
+                    ))}
+                  </select>
                   <button
                     type="button"
+                    title={t.rhythmLab.pairSwapBtn}
+                    aria-label={t.rhythmLab.pairSwapBtn}
                     onClick={() => {
                       schedStateRef.current.barCount = 0;
                       onSwapPairChords();
                     }}
-                    className="inline-flex items-center gap-1 rounded-lg border border-zinc-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-zinc-700 transition-colors hover:border-emerald-300 hover:text-emerald-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:border-emerald-600 dark:hover:text-emerald-300"
+                    className="flex h-[38px] w-9 shrink-0 items-center justify-center rounded-xl border border-zinc-200 bg-white text-zinc-600 transition-colors hover:border-emerald-300 hover:bg-emerald-50/70 hover:text-emerald-700 active:scale-95 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:border-emerald-600 dark:hover:bg-emerald-950/50 dark:hover:text-emerald-300"
                   >
-                    <ArrowLeftRight className="h-3 w-3" />
-                    <span>{t.rhythmLab.pairSwapBtn}</span>
+                    <ArrowLeftRight className="h-4 w-4" />
                   </button>
-                ) : (
+                  <select
+                    aria-label={t.pair.selectToChordAria}
+                    value={pairToChordId}
+                    onChange={(e) => {
+                      schedStateRef.current.barCount = 0;
+                      onChangePairToChord(e.target.value);
+                    }}
+                    className="h-[38px] w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 text-[13px] font-bold text-zinc-900 focus:border-emerald-500 focus:outline-none dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+                  >
+                    {ALL_CHORD_IDS.map((cid) => (
+                      <option key={cid} value={cid}>
+                        {CHORD_DB[cid].name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              ) : chordSource === 'queue' ? (
+                <select
+                  aria-label={t.rhythmLab.queueSelectAria}
+                  value={effectiveQueueSelection}
+                  onChange={(e) => {
+                    setQueueSelection(e.target.value);
+                    schedStateRef.current.barCount = 0;
+                  }}
+                  className="h-[38px] w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 text-[12px] font-medium text-zinc-900 focus:border-emerald-500 focus:outline-none dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 sm:text-[13px]"
+                >
+                  <optgroup label={t.rhythmLab.queueOptgroupLive}>
+                    <option value="__live_queue__">
+                      {t.rhythmLab.queueLiveOption(
+                        progressionSlots.length,
+                        formatChainPreview(progressionSlots.map((s) => s.chordId))
+                      )}
+                    </option>
+                  </optgroup>
+                  {playlists.length > 0 && (
+                    <optgroup label={t.rhythmLab.queueOptgroupPlaylists(playlists.length)}>
+                      {playlists.map((pl) => {
+                        const plText = getPlaylistText(pl);
+                        const prefix = pl.builtIn ? '' : '★ ';
+                        return (
+                          <option key={pl.id} value={`pl:${pl.id}`}>
+                            {prefix}
+                            {t.rhythmLab.queuePlaylistOption(
+                              plText.name,
+                              pl.slots.length,
+                              formatChainPreview(pl.slots.map((s) => s.chordId))
+                            )}
+                          </option>
+                        );
+                      })}
+                    </optgroup>
+                  )}
+                </select>
+              ) : (
+                <div className="flex items-center gap-1.5">
                   <select
                     aria-label={t.rhythmLab.keySelectAria}
                     value={keyDef.id}
@@ -3310,7 +3446,7 @@ export function RhythmLab({
                       schedStateRef.current.barCount = 0;
                       onKeyChange(e.target.value);
                     }}
-                    className="rounded-lg border border-zinc-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-emerald-700 focus:border-emerald-500 focus:outline-none dark:border-zinc-700 dark:bg-zinc-900 dark:text-emerald-300"
+                    className="h-[38px] shrink-0 rounded-xl border border-zinc-200 bg-white px-2.5 text-[12px] font-semibold text-emerald-700 focus:border-emerald-500 focus:outline-none dark:border-zinc-700 dark:bg-zinc-900 dark:text-emerald-300"
                   >
                     {MAJOR_KEY_IDS.map((k) => (
                       <option key={k} value={k}>
@@ -3323,89 +3459,63 @@ export function RhythmLab({
                       </option>
                     ))}
                   </select>
-                )}
-              </div>
-
-              {chordSource === 'pair' ? (
-                <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-1.5">
                   <select
-                    aria-label={t.pair.selectFromChordAria}
-                    value={pairFromChordId}
-                    onChange={(e) => {
-                      schedStateRef.current.barCount = 0;
-                      onChangePairFromChord(e.target.value);
-                    }}
-                    className="w-full rounded-xl border border-zinc-200 bg-zinc-50 px-2.5 py-2 text-[13px] font-bold text-zinc-900 focus:border-emerald-500 focus:outline-none dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+                    id="rhythm-lab-chords"
+                    aria-label={t.rhythmLab.chordProgLabel}
+                    value={chordSource === 'single' ? '' : activeTemplate?.id ?? ''}
+                    onChange={(e) => handleSelectTemplate(e.target.value)}
+                    className="h-[38px] min-w-0 flex-1 rounded-xl border border-zinc-200 bg-zinc-50 px-3 text-[12px] font-medium text-zinc-900 focus:border-emerald-500 focus:outline-none dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 sm:text-[13px]"
                   >
-                    {ALL_CHORD_IDS.map((cid) => (
-                      <option key={cid} value={cid}>
-                        {CHORD_DB[cid].name}
+                    {chordSource === 'single' && singleChordId && (
+                      <option value="">
+                        {t.rhythmLab.singleChordHoldOption(
+                          CHORD_DB[singleChordId]?.name ?? singleChordId
+                        )}
                       </option>
-                    ))}
-                  </select>
-                  <span className="text-[12px] font-semibold text-zinc-400 dark:text-zinc-500">
-                    ⇄
-                  </span>
-                  <select
-                    aria-label={t.pair.selectToChordAria}
-                    value={pairToChordId}
-                    onChange={(e) => {
-                      schedStateRef.current.barCount = 0;
-                      onChangePairToChord(e.target.value);
-                    }}
-                    className="w-full rounded-xl border border-zinc-200 bg-zinc-50 px-2.5 py-2 text-[13px] font-bold text-zinc-900 focus:border-emerald-500 focus:outline-none dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
-                  >
-                    {ALL_CHORD_IDS.map((cid) => (
-                      <option key={cid} value={cid}>
-                        {CHORD_DB[cid].name}
-                      </option>
-                    ))}
+                    )}
+                    {matchingTemplates.map((tpl) => {
+                      const tplText = getTemplateText(tpl.id, tpl.name, tpl.description);
+                      const previewChain = tpl
+                        .build(keyDef.id)
+                        .map((item) => CHORD_DB[item.chordId]?.name ?? item.chordId)
+                        .join(' → ');
+                      return (
+                        <option key={tpl.id} value={tpl.id}>
+                          {tpl.numerals} · {tplText.name} ({previewChain})
+                        </option>
+                      );
+                    })}
                   </select>
                 </div>
-              ) : (
-                <select
-                  id="rhythm-lab-chords"
-                  aria-label={t.rhythmLab.chordProgLabel}
-                  value={chordSource === 'single' ? '' : activeTemplate?.id ?? ''}
-                  onChange={(e) => handleSelectTemplate(e.target.value)}
-                  className="w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-[12px] font-medium text-zinc-900 focus:border-emerald-500 focus:outline-none dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 sm:text-[13px]"
-                >
-                  {chordSource === 'single' && singleChordId && (
-                    <option value="">
-                      {t.rhythmLab.singleChordHoldOption(
-                        CHORD_DB[singleChordId]?.name ?? singleChordId
-                      )}
-                    </option>
-                  )}
-                  {matchingTemplates.map((tpl) => {
-                    const tplText = getTemplateText(tpl.id, tpl.name, tpl.description);
-                    const previewChain = tpl
-                      .build(keyDef.id)
-                      .map((item) => CHORD_DB[item.chordId]?.name ?? item.chordId)
-                      .join(' → ');
-                    return (
-                      <option key={tpl.id} value={tpl.id}>
-                        {tpl.numerals} · {tplText.name} ({previewChain})
-                      </option>
-                    );
-                  })}
-                </select>
               )}
 
-              {/* Compact Live Progression / Synced Pair Chord Chain Strip */}
+              {/* Compact Live Progression / Synced Queue / Synced Pair Chord Chain Strip */}
               {chordSource !== 'single' && chordSequence.length > 1 && (
-                <div className="flex flex-wrap items-center justify-between gap-1.5 pt-0.5">
-                  <div className="flex flex-wrap items-center gap-1">
+                <div className="space-y-1.5 pt-0.5">
+                  <div
+                    ref={chordStripRef}
+                    className={
+                      chordSequence.length > 6
+                        ? 'studio-scroll flex items-center gap-1 overflow-x-auto pb-1'
+                        : 'flex flex-wrap items-center gap-1'
+                    }
+                  >
                     {chordSequence.map((entry, idx) => {
                       const active = visualState.chordSlotIdx === idx;
                       const vText = getVoicingText(entry.voicing);
                       const showVoicingHint =
-                        chordSource === 'pair' &&
-                        (entry.isCustomVoicing || pairFromChordId === pairToChordId);
+                        (chordSource === 'pair' &&
+                          (entry.isCustomVoicing || pairFromChordId === pairToChordId)) ||
+                        (chordSource === 'queue' &&
+                          chordSequence.length <= 4 &&
+                          entry.isCustomVoicing);
                       return (
                         <div
                           key={`${entry.chordId}-${idx}`}
-                          className="inline-flex items-center gap-1"
+                          ref={(el) => {
+                            chordPillRefs.current[idx] = el;
+                          }}
+                          className="inline-flex shrink-0 items-center gap-1"
                         >
                           <button
                             type="button"
@@ -3433,10 +3543,19 @@ export function RhythmLab({
                       );
                     })}
                   </div>
-                  {chordSource === 'pair' && (
-                    <span className="text-[11px] text-zinc-400 dark:text-zinc-500">
-                      {t.rhythmLab.pairLinkedHint}
-                    </span>
+                  {(chordSource === 'pair' || chordSource === 'queue') && (
+                    <div className="flex items-center justify-between gap-2 text-[11px] text-zinc-400 dark:text-zinc-500">
+                      <span>
+                        {chordSource === 'pair'
+                          ? t.rhythmLab.pairLinkedHint
+                          : t.rhythmLab.queueLinkedHint(Boolean(selectedPlaylist))}
+                      </span>
+                      {chordSource === 'queue' && (
+                        <span className="shrink-0 font-medium tabular-nums text-zinc-500 dark:text-zinc-400">
+                          {t.rhythmLab.queueCountBadge(chordSequence.length)}
+                        </span>
+                      )}
+                    </div>
                   )}
                 </div>
               )}

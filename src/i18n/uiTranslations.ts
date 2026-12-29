@@ -59,11 +59,12 @@ export interface UiMessages {
     diatonicMatrixTitle: (keyName: string) => string;
     chordRoot: string;
     diatonicHint: string;
-    queueFullTitle: string;
+    queueFullTitle: (max: number) => string;
     addChordTitle: (chordName: string) => string;
     templatesTitle: string;
     templatesCount: (count: number) => string;
     chainTitle: string;
+    slotCountBadge: (count: number) => string;
     currentAvg: string;
     aiOptimal: string;
     alreadyOptimal: string;
@@ -91,6 +92,7 @@ export interface UiMessages {
     pasteEmpty: string;
     pasteUnrecognized: (list: string) => string;
     pasteSuccessSkipped: (count: number, list: string) => string;
+    pasteSuccessTruncated: (count: number, max: number) => string;
     pasteSuccess: (count: number) => string;
     localPlaylistsTitle: string;
     playlistNamePlaceholder: string;
@@ -228,7 +230,15 @@ export interface UiMessages {
     quickChordAria: string;
     chordProgLabel: string;
     chordSourceTemplate: string;
+    chordSourceQueue: string;
     chordSourcePair: string;
+    queueSelectAria: string;
+    queueOptgroupLive: string;
+    queueOptgroupPlaylists: (count: number) => string;
+    queueLiveOption: (count: number, chain: string) => string;
+    queuePlaylistOption: (name: string, count: number, chain: string) => string;
+    queueCountBadge: (count: number) => string;
+    queueLinkedHint: (isPlaylist: boolean) => string;
     pairSwapBtn: string;
     pairLinkedHint: string;
     keySelectAria: string;
@@ -417,12 +427,13 @@ export const UI_MESSAGES: Record<Locale, UiMessages> = {
     progression: {
       diatonicMatrixTitle: (keyName) => `调式顺阶和弦矩阵 · ${keyName}`,
       chordRoot: '和弦根音',
-      diatonicHint: '点击卡片试听，右上角 + 追加到下方走向队列（上限 8 个）',
-      queueFullTitle: '走向队列已达 8 个上限',
+      diatonicHint: '点击卡片试听，右上角 + 追加到下方走向队列',
+      queueFullTitle: (max) => `防误操作保护：单条走向最多保留 ${max} 个和弦`,
       addChordTitle: (name) => `将 ${name} 追加到走向队列`,
       templatesTitle: '调内经典走向模板（点击自动移调生成）：',
       templatesCount: (count) => `共 ${count} 套经典套路`,
       chainTitle: '连环和弦走向与 AI 全局最优指法',
+      slotCountBadge: (count) => `共 ${count} 个和弦`,
       currentAvg: '当前均分',
       aiOptimal: 'AI 最优',
       alreadyOptimal: '已达 AI 最优',
@@ -451,6 +462,8 @@ export const UI_MESSAGES: Record<Locale, UiMessages> = {
       pasteUnrecognized: (list) => `未识别到有效和弦：${list}`,
       pasteSuccessSkipped: (count, list) =>
         `已解析 ${count} 个和弦并应用 AI 最优指法（跳过未收录：${list}）`,
+      pasteSuccessTruncated: (count, max) =>
+        `触发防误操作保护（单次上限 ${max}）：已安全截取前 ${count} 个和弦并应用 AI 最优指法`,
       pasteSuccess: (count) => `已解析 ${count} 个和弦并自动锁定 AI 全局最优连环指法`,
       localPlaylistsTitle: '本地练习歌单（自动保存至浏览器）',
       playlistNamePlaceholder: '给当前走向命名收藏...',
@@ -589,7 +602,16 @@ export const UI_MESSAGES: Record<Locale, UiMessages> = {
       quickChordAria: '快速选择固定和弦',
       chordProgLabel: '和弦进行 · 调内经典走向模板',
       chordSourceTemplate: '调内走向',
+      chordSourceQueue: '自定/歌单',
       chordSourcePair: '和弦转换',
+      queueSelectAria: '选择自定义和弦走向或练习歌单',
+      queueOptgroupLive: '调式和声 · 临时自定义走向',
+      queueOptgroupPlaylists: (count) => `练习歌单 (${count})`,
+      queueLiveOption: (count, chain) => `当前走向队列 (${count}和弦: ${chain})`,
+      queuePlaylistOption: (name, count, chain) => `${name} (${count}和弦: ${chain})`,
+      queueCountBadge: (count) => `${count} 和弦`,
+      queueLinkedHint: (isPlaylist) =>
+        isPlaylist ? '联动练习歌单 · 保留收藏指型' : '联动调式和声 · 保留当前指型',
       pairSwapBtn: '互换',
       pairLinkedHint: '联动和弦转换 · 每小节交替',
       keySelectAria: '切换调式（联动调式和声）',
@@ -785,12 +807,13 @@ export const UI_MESSAGES: Record<Locale, UiMessages> = {
     progression: {
       diatonicMatrixTitle: (keyName) => `調式順階和弦矩陣 · ${keyName}`,
       chordRoot: '和弦根音',
-      diatonicHint: '點擊卡片試聽，右上角 + 加入下方走向佇列（上限 8 個）',
-      queueFullTitle: '走向佇列已達 8 個上限',
+      diatonicHint: '點擊卡片試聽，右上角 + 加入下方走向佇列',
+      queueFullTitle: (max) => `防誤操作保護：單條走向最多保留 ${max} 個和弦`,
       addChordTitle: (name) => `將 ${name} 加入走向佇列`,
       templatesTitle: '調內經典走向範本（點擊自動移調產生）：',
       templatesCount: (count) => `共 ${count} 套經典進行`,
       chainTitle: '連環和弦走向與 AI 全域最佳指法',
+      slotCountBadge: (count) => `共 ${count} 個和弦`,
       currentAvg: '目前均分',
       aiOptimal: 'AI 最佳',
       alreadyOptimal: '已達 AI 最佳',
@@ -819,6 +842,8 @@ export const UI_MESSAGES: Record<Locale, UiMessages> = {
       pasteUnrecognized: (list) => `未辨識到有效和弦：${list}`,
       pasteSuccessSkipped: (count, list) =>
         `已解析 ${count} 個和弦並套用 AI 最佳指法（略過未收錄：${list}）`,
+      pasteSuccessTruncated: (count, max) =>
+        `觸發防誤操作保護（單次上限 ${max}）：已安全截取前 ${count} 個和弦並套用 AI 最佳指法`,
       pasteSuccess: (count) => `已解析 ${count} 個和弦並自動鎖定 AI 全域最佳連環指法`,
       localPlaylistsTitle: '本機練習歌單（自動儲存至瀏覽器）',
       playlistNamePlaceholder: '為目前走向命名收藏...',
@@ -957,7 +982,16 @@ export const UI_MESSAGES: Record<Locale, UiMessages> = {
       quickChordAria: '快速選擇固定和弦',
       chordProgLabel: '和弦進行 · 調內經典走向模板',
       chordSourceTemplate: '調內走向',
+      chordSourceQueue: '自訂/歌單',
       chordSourcePair: '和弦轉換',
+      queueSelectAria: '選擇自訂和弦走向或練習歌單',
+      queueOptgroupLive: '調式和聲 · 臨時自訂走向',
+      queueOptgroupPlaylists: (count) => `練習歌單 (${count})`,
+      queueLiveOption: (count, chain) => `目前走向佇列 (${count}和弦: ${chain})`,
+      queuePlaylistOption: (name, count, chain) => `${name} (${count}和弦: ${chain})`,
+      queueCountBadge: (count) => `${count} 和弦`,
+      queueLinkedHint: (isPlaylist) =>
+        isPlaylist ? '連動練習歌單 · 保留收藏指型' : '連動調式和聲 · 保留目前指型',
       pairSwapBtn: '互換',
       pairLinkedHint: '連動和弦轉換 · 每小節交替',
       keySelectAria: '切換調式（連動調式和聲）',
@@ -1153,12 +1187,13 @@ export const UI_MESSAGES: Record<Locale, UiMessages> = {
     progression: {
       diatonicMatrixTitle: (keyName) => `Diatonic Chord Matrix · ${keyName}`,
       chordRoot: 'Chord Root',
-      diatonicHint: 'Click a card to audition, or + to append to the progression (max 8)',
-      queueFullTitle: 'Progression queue reached the 8-chord limit',
+      diatonicHint: 'Click a card to audition, or + to append to the progression queue',
+      queueFullTitle: (max) => `Safety guard: progression queue supports up to ${max} chords`,
       addChordTitle: (name) => `Add ${name} to progression`,
       templatesTitle: 'Classic Progression Templates (auto-transposed):',
       templatesCount: (count) => `${count} templates`,
       chainTitle: 'Chord Progression & AI Global Optimal Voicings',
+      slotCountBadge: (count) => `${count} chords`,
       currentAvg: 'Current Avg',
       aiOptimal: 'AI Optimal',
       alreadyOptimal: 'AI Optimal Applied',
@@ -1187,6 +1222,8 @@ export const UI_MESSAGES: Record<Locale, UiMessages> = {
       pasteUnrecognized: (list) => `No recognized chords found: ${list}`,
       pasteSuccessSkipped: (count, list) =>
         `Parsed ${count} chords with AI optimal voicings (skipped: ${list})`,
+      pasteSuccessTruncated: (count, max) =>
+        `Safety guard triggered (max ${max}): kept the first ${count} chords with AI optimal voicings`,
       pasteSuccess: (count) =>
         `Parsed ${count} chords and applied AI globally optimal loop voicings`,
       localPlaylistsTitle: 'Local Practice Playlists (saved in browser)',
@@ -1327,7 +1364,16 @@ export const UI_MESSAGES: Record<Locale, UiMessages> = {
       quickChordAria: 'Quick-select single chord',
       chordProgLabel: 'Chord Progression · Diatonic Templates',
       chordSourceTemplate: 'Diatonic',
-      chordSourcePair: 'Chord Pair',
+      chordSourceQueue: 'Custom',
+      chordSourcePair: 'Pair',
+      queueSelectAria: 'Select live custom progression or saved playlist',
+      queueOptgroupLive: 'Diatonic Harmony · Live Queue',
+      queueOptgroupPlaylists: (count) => `Practice Playlists (${count})`,
+      queueLiveOption: (count, chain) => `Current Queue (${count}: ${chain})`,
+      queuePlaylistOption: (name, count, chain) => `${name} (${count}: ${chain})`,
+      queueCountBadge: (count) => `${count} chords`,
+      queueLinkedHint: (isPlaylist) =>
+        isPlaylist ? 'Synced playlist · saved voicings' : 'Synced live queue · active voicings',
       pairSwapBtn: 'Swap',
       pairLinkedHint: 'Synced w/ Transitions · 1 bar each',
       keySelectAria: 'Switch key (synced with Diatonic Harmony)',
@@ -1523,12 +1569,13 @@ export const UI_MESSAGES: Record<Locale, UiMessages> = {
     progression: {
       diatonicMatrixTitle: (keyName) => `ダイアトニックコード一覧 · ${keyName}`,
       chordRoot: 'ルート音',
-      diatonicHint: 'カードをクリックで試聴、右上の + で進行に追加（最大 8 個）',
-      queueFullTitle: 'コード進行は最大 8 個までです',
+      diatonicHint: 'カードをクリックで試聴、右上の + で進行に追加',
+      queueFullTitle: (max) => `誤操作防止：1つの進行は最大 ${max} コードまでです`,
       addChordTitle: (name) => `${name} をコード進行に追加`,
       templatesTitle: '定番コード進行テンプレート（自動移調）：',
       templatesCount: (count) => `全 ${count} パターン`,
       chainTitle: 'コード進行チェーン＆AI 全体最適ボイシング',
+      slotCountBadge: (count) => `全 ${count} コード`,
       currentAvg: '現在平均',
       aiOptimal: 'AI 最適',
       alreadyOptimal: 'AI 最適適用済',
@@ -1557,6 +1604,8 @@ export const UI_MESSAGES: Record<Locale, UiMessages> = {
       pasteUnrecognized: (list) => `有効なコードを認識できませんでした：${list}`,
       pasteSuccessSkipped: (count, list) =>
         `${count} コードを解析し AI 最適運指を適用（未収録をスキップ：${list}）`,
+      pasteSuccessTruncated: (count, max) =>
+        `誤操作防止（上限 ${max}）：先頭 ${count} コードのみ解析し AI 最適運指を適用しました`,
       pasteSuccess: (count) =>
         `${count} コードを解析し AI 全体最適ループ運指を適用しました`,
       localPlaylistsTitle: 'ローカル練習リスト（ブラウザに自動保存）',
@@ -1696,7 +1745,16 @@ export const UI_MESSAGES: Record<Locale, UiMessages> = {
       quickChordAria: '単一コードをクイック選択',
       chordProgLabel: 'コード進行 · ダイアトニック定番テンプレート',
       chordSourceTemplate: 'ダイアトニック',
+      chordSourceQueue: 'カスタム',
       chordSourcePair: 'コード移行',
+      queueSelectAria: 'カスタム進行または練習リストを選択',
+      queueOptgroupLive: 'ダイアトニック · 現在のカスタム進行',
+      queueOptgroupPlaylists: (count) => `練習リスト (${count})`,
+      queueLiveOption: (count, chain) => `現在の進行キュー (${count}コード: ${chain})`,
+      queuePlaylistOption: (name, count, chain) => `${name} (${count}コード: ${chain})`,
+      queueCountBadge: (count) => `${count} コード`,
+      queueLinkedHint: (isPlaylist) =>
+        isPlaylist ? '練習リストと連動 · 保存運指を使用' : '進行キューと連動 · 現在の運指を使用',
       pairSwapBtn: '入替',
       pairLinkedHint: 'コード移行と連動 · 1小節交互',
       keySelectAria: 'キー切替（ダイアトニック和声と連動）',
@@ -1892,12 +1950,13 @@ export const UI_MESSAGES: Record<Locale, UiMessages> = {
     progression: {
       diatonicMatrixTitle: (keyName) => `다이아토닉 코드 매트릭스 · ${keyName}`,
       chordRoot: '코드 근음',
-      diatonicHint: '카드를 클릭해 시연하고, 우측 상단 +로 진행에 추가하세요 (최대 8개)',
-      queueFullTitle: '코드 진행은 최대 8개까지 추가할 수 있습니다',
+      diatonicHint: '카드를 클릭해 시연하고, 우측 상단 +로 진행에 추가하세요',
+      queueFullTitle: (max) => `오작동 방지: 하나의 진행은 최대 ${max}개 코드까지 지원합니다`,
       addChordTitle: (name) => `${name} 코드를 진행에 추가`,
       templatesTitle: '클래식 코드 진행 템플릿 (자동 이조):',
       templatesCount: (count) => `총 ${count}개 패턴`,
       chainTitle: '코드 진행 체인 & AI 전역 최적 보이싱',
+      slotCountBadge: (count) => `총 ${count}개 코드`,
       currentAvg: '현재 평균',
       aiOptimal: 'AI 최적',
       alreadyOptimal: 'AI 최적 적용됨',
@@ -1926,6 +1985,8 @@ export const UI_MESSAGES: Record<Locale, UiMessages> = {
       pasteUnrecognized: (list) => `인식된 코드가 없습니다: ${list}`,
       pasteSuccessSkipped: (count, list) =>
         `${count}개 코드 분석 및 AI 최적 운지 적용 (미지원 제외: ${list})`,
+      pasteSuccessTruncated: (count, max) =>
+        `오작동 방지(최대 ${max}개): 앞의 ${count}개 코드만 분석해 AI 최적 운지를 적용했습니다`,
       pasteSuccess: (count) =>
         `${count}개 코드 분석 및 AI 전역 최적 루프 운지를 적용했습니다`,
       localPlaylistsTitle: '로컬 연습 목록 (브라우저 자동 저장)',
@@ -2065,7 +2126,16 @@ export const UI_MESSAGES: Record<Locale, UiMessages> = {
       quickChordAria: '단일 코드 빠르게 선택',
       chordProgLabel: '코드 진행 · 조별 클래식 템플릿',
       chordSourceTemplate: '다이어토닉',
+      chordSourceQueue: '커스텀',
       chordSourcePair: '코드 전환',
+      queueSelectAria: '커스텀 진행 또는 연습 목록 선택',
+      queueOptgroupLive: '다이어토닉 · 현재 커스텀 진행',
+      queueOptgroupPlaylists: (count) => `연습 목록 (${count})`,
+      queueLiveOption: (count, chain) => `현재 진행 큐 (${count}코드: ${chain})`,
+      queuePlaylistOption: (name, count, chain) => `${name} (${count}코드: ${chain})`,
+      queueCountBadge: (count) => `${count} 코드`,
+      queueLinkedHint: (isPlaylist) =>
+        isPlaylist ? '연습 목록 연동 · 저장 운지 유지' : '현재 진행 연동 · 선택 운지 유지',
       pairSwapBtn: '바꾸기',
       pairLinkedHint: '코드 전환 연동 · 1마디 교대',
       keySelectAria: '키 전환 (다이어토닉 화성 연동)',

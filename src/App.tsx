@@ -17,6 +17,7 @@ import {
   inferChordDegreeInKey,
   KEY_MODE_DB,
   PROGRESSION_TEMPLATES,
+  SAFE_MAX_PROGRESSION_SLOTS,
 } from './data/keysAndModes';
 import { shouldUseFlatsForConcertKey } from './data/musicTheory';
 import { RHYTHM_PATTERNS } from './data/rhythms';
@@ -151,6 +152,8 @@ export function App() {
 
   // Progression Workspace State
   const [selectedTemplateId, setSelectedTemplateId] = useState<string>('maj-15764');
+  const [progressionOrigin, setProgressionOrigin] = useState<'template' | 'custom' | 'playlist'>('template');
+  const [activePlaylistId, setActivePlaylistId] = useState<string | null>(null);
   const [slots, setSlots] = useState<ProgressionSlot[]>(() =>
     buildSlotsFromTemplate('C', 'maj-15764')
   );
@@ -175,7 +178,11 @@ export function App() {
   const [pickingRule, setPickingRule] = useState<PickingRule>('economy');
   const [rhythmLabInitCategory, setRhythmLabInitCategory] = useState<'strum' | 'pluck' | null>(null);
   const [rhythmLabInitPatternId, setRhythmLabInitPatternId] = useState<string | null>(null);
-  const [rhythmLabInitChordSource, setRhythmLabInitChordSource] = useState<'template' | 'pair'>('template');
+  const [rhythmLabInitChordSource, setRhythmLabInitChordSource] = useState<
+    'template' | 'queue' | 'pair'
+  >('template');
+  const [rhythmLabInitQueueSelection, setRhythmLabInitQueueSelection] =
+    useState<string>('__live_queue__');
   const [bpm, setBpm] = useState<number>(84);
   const [metronomeOn, setMetronomeOn] = useState<boolean>(true);
   const [isLoopPlaying, setIsLoopPlaying] = useState<boolean>(false);
@@ -302,6 +309,26 @@ export function App() {
     cancelSingleAnim();
   }, [cancelSingleAnim]);
 
+  const resolveRhythmLabChordInit = (fromTab: WorkspaceTab) => {
+    if (fromTab === 'pair') {
+      setRhythmLabInitChordSource('pair');
+      return;
+    }
+    if (fromTab === 'progression') {
+      if (progressionOrigin === 'playlist' && activePlaylistId) {
+        setRhythmLabInitChordSource('queue');
+        setRhythmLabInitQueueSelection(`pl:${activePlaylistId}`);
+        return;
+      }
+      if (progressionOrigin === 'custom') {
+        setRhythmLabInitChordSource('queue');
+        setRhythmLabInitQueueSelection('__live_queue__');
+        return;
+      }
+    }
+    setRhythmLabInitChordSource('template');
+  };
+
   const handleTabChange = (nextTab: WorkspaceTab) => {
     if (nextTab === activeTab) return;
     stopLoopPlayback();
@@ -310,7 +337,7 @@ export function App() {
     setRhythmLabInitCategory(null);
     setRhythmLabInitPatternId(null);
     if (nextTab === 'rhythm-lab') {
-      setRhythmLabInitChordSource(activeTab === 'pair' ? 'pair' : 'template');
+      resolveRhythmLabChordInit(activeTab);
     }
     setActiveTab(nextTab);
   };
@@ -321,7 +348,7 @@ export function App() {
     setProgress(0);
     setRhythmLabInitCategory(category ?? null);
     setRhythmLabInitPatternId(patternId);
-    setRhythmLabInitChordSource(activeTab === 'pair' ? 'pair' : 'template');
+    resolveRhythmLabChordInit(activeTab);
     setActiveTab('rhythm-lab');
   };
 
@@ -607,6 +634,8 @@ export function App() {
     const nextKey = KEY_MODE_DB[nextKeyId] ?? KEY_MODE_DB.C;
     const defaultTpl = nextKey.mode === 'major' ? 'maj-15764' : 'min-1637';
     setSelectedTemplateId(defaultTpl);
+    setProgressionOrigin('template');
+    setActivePlaylistId(null);
     setSlots(buildSlotsFromTemplate(nextKeyId, defaultTpl));
     setActiveBridgeIdx(0);
     setProgress(0);
@@ -624,7 +653,9 @@ export function App() {
     degree?: string,
     func?: HarmonicFunction
   ) => {
-    if (slots.length >= 8) return;
+    if (slots.length >= SAFE_MAX_PROGRESSION_SLOTS) return;
+    setProgressionOrigin('custom');
+    setActivePlaylistId(null);
     setSlots((prev) => [
       ...prev,
       {
@@ -639,11 +670,15 @@ export function App() {
 
   const handleRemoveSlot = (slotIdx: number) => {
     if (slots.length <= 2) return;
+    setProgressionOrigin('custom');
+    setActivePlaylistId(null);
     setSlots((prev) => prev.filter((_, i) => i !== slotIdx));
     setActiveBridgeIdx((cur) => Math.max(0, Math.min(cur, slots.length - 2)));
   };
 
   const handleChangeSlotVoicing = (slotIdx: number, voicingIdx: number) => {
+    setProgressionOrigin('custom');
+    setActivePlaylistId(null);
     setSlots((prev) =>
       prev.map((s, i) => (i === slotIdx ? { ...s, voicingIdx } : s))
     );
@@ -652,12 +687,16 @@ export function App() {
   const handleApplyTemplate = (templateId: string) => {
     stopLoopPlayback();
     setSelectedTemplateId(templateId);
+    setProgressionOrigin('template');
+    setActivePlaylistId(null);
     setSlots(buildSlotsFromTemplate(keyId, templateId));
     setActiveBridgeIdx(0);
     setProgress(0);
   };
 
   const handleApplyAiOptimal = () => {
+    setProgressionOrigin('custom');
+    setActivePlaylistId(null);
     setSlots((prev) =>
       prev.map((s, idx) => ({
         ...s,
@@ -677,6 +716,8 @@ export function App() {
       ...s,
       voicingIdx: opt.optimalVoicings[i] ?? 0,
     }));
+    setProgressionOrigin('custom');
+    setActivePlaylistId(null);
     setSlots(optimizedSlots);
     setActiveBridgeIdx(0);
     setProgress(0);
@@ -704,6 +745,8 @@ export function App() {
     const next = [entry, ...userPlaylists];
     setUserPlaylists(next);
     saveUserPlaylists(next);
+    setProgressionOrigin('playlist');
+    setActivePlaylistId(entry.id);
   };
 
   const handleLoadPlaylist = (pl: SavedPlaylist) => {
@@ -726,6 +769,8 @@ export function App() {
         };
       });
     if (nextSlots.length > 0) {
+      setProgressionOrigin('playlist');
+      setActivePlaylistId(pl.id);
       setSlots(nextSlots);
       setActiveBridgeIdx(0);
       setProgress(0);
@@ -739,6 +784,10 @@ export function App() {
     const next = userPlaylists.filter((p) => p.id !== id);
     setUserPlaylists(next);
     saveUserPlaylists(next);
+    if (activePlaylistId === id) {
+      setActivePlaylistId(null);
+      setProgressionOrigin('custom');
+    }
   };
 
   // Cleanup animation handles on unmount
@@ -937,6 +986,8 @@ export function App() {
             onKeyChange={handleKeyChange}
             selectedTemplateId={selectedTemplateId}
             onApplyTemplate={handleApplyTemplate}
+            progressionSlots={slots}
+            playlists={allPlaylists}
             pairFromChordId={pairFromChordId}
             pairFromVoicingIdx={pairFromVoicingIdx}
             pairToChordId={pairToChordId}
@@ -964,6 +1015,7 @@ export function App() {
             initialCategory={rhythmLabInitCategory}
             initialPatternId={rhythmLabInitPatternId}
             initialChordSource={rhythmLabInitChordSource}
+            initialQueueSelection={rhythmLabInitQueueSelection}
           />
         )}
 

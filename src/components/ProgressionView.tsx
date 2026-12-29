@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   BookmarkPlus,
@@ -26,6 +26,8 @@ import {
   MAJOR_KEY_IDS,
   MINOR_KEY_IDS,
   PROGRESSION_TEMPLATES,
+  SAFE_MAX_PASTE_CHARS,
+  SAFE_MAX_PROGRESSION_SLOTS,
 } from '../data/keysAndModes';
 import { shouldUseFlatsForConcertKey, transposeChordName } from '../data/musicTheory';
 import { audioEngine } from '../engine/audioEngine';
@@ -131,11 +133,45 @@ export function ProgressionView({
     | { kind: 'empty' }
     | { kind: 'unrecognized'; list: string }
     | { kind: 'skipped'; count: number; list: string }
+    | { kind: 'truncated'; count: number }
     | { kind: 'success'; count: number }
     | null
   >(null);
   const [playlistName, setPlaylistName] = useState('');
   const [showPlaylistDrawer, setShowPlaylistDrawer] = useState(false);
+
+  const queueScrollRef = useRef<HTMLDivElement | null>(null);
+  const slotCardRefs = useRef<(HTMLDivElement | null)[]>([]);
+  const prevSlotCountRef = useRef<number>(slots.length);
+
+  // Auto-scroll horizontally to keep the currently playing chord card centered (without disturbing vertical page scroll)
+  useEffect(() => {
+    if (playingSlotIdx === null) return;
+    const container = queueScrollRef.current;
+    const card = slotCardRefs.current[playingSlotIdx];
+    if (!container || !card) return;
+    const cardRect = card.getBoundingClientRect();
+    const contRect = container.getBoundingClientRect();
+    const targetLeft =
+      container.scrollLeft +
+      (cardRect.left - contRect.left) -
+      (contRect.width - cardRect.width) / 2;
+    container.scrollTo({
+      left: Math.max(0, targetLeft),
+      behavior: 'smooth',
+    });
+  }, [playingSlotIdx]);
+
+  // Smoothly scroll to the right end when user appends a new chord via +
+  useEffect(() => {
+    if (slots.length > prevSlotCountRef.current && playingSlotIdx === null) {
+      const container = queueScrollRef.current;
+      if (container) {
+        container.scrollTo({ left: container.scrollWidth, behavior: 'smooth' });
+      }
+    }
+    prevSlotCountRef.current = slots.length;
+  }, [slots.length, playingSlotIdx]);
 
   const matchingTemplates = useMemo(
     () => PROGRESSION_TEMPLATES.filter((t) => t.mode === keyDef.mode),
@@ -150,7 +186,18 @@ export function ProgressionView({
   };
 
   const handleParsePaste = () => {
-    const tokens = pasteInput
+    const rawTrimmed = pasteInput.trim();
+    if (!rawTrimmed) {
+      setPasteFeedback({ kind: 'empty' });
+      return;
+    }
+
+    let truncatedByGuard = rawTrimmed.length > SAFE_MAX_PASTE_CHARS;
+    const safeText = truncatedByGuard
+      ? rawTrimmed.slice(0, SAFE_MAX_PASTE_CHARS)
+      : rawTrimmed;
+
+    const tokens = safeText
       .split(/[\s|→\->,，、]+/)
       .map((s) => s.trim())
       .filter(Boolean);
@@ -164,7 +211,10 @@ export function ProgressionView({
     const unmatched: string[] = [];
 
     for (const tk of tokens) {
-      if (matched.length >= 8) break;
+      if (matched.length >= SAFE_MAX_PROGRESSION_SLOTS) {
+        truncatedByGuard = true;
+        break;
+      }
       const cid = resolveChordId(tk);
       if (cid) {
         const inferred = inferChordDegreeInKey(cid, keyDef);
@@ -175,7 +225,7 @@ export function ProgressionView({
           degree: inferred.degree,
           func: inferred.func,
         });
-      } else {
+      } else if (unmatched.length < 12) {
         unmatched.push(tk);
       }
     }
@@ -187,9 +237,11 @@ export function ProgressionView({
 
     onPasteProgression(matched);
     setPasteFeedback(
-      unmatched.length > 0
-        ? { kind: 'skipped', count: matched.length, list: unmatched.join(', ') }
-        : { kind: 'success', count: matched.length }
+      truncatedByGuard
+        ? { kind: 'truncated', count: matched.length }
+        : unmatched.length > 0
+          ? { kind: 'skipped', count: matched.length, list: unmatched.join(', ') }
+          : { kind: 'success', count: matched.length }
     );
   };
 
@@ -200,9 +252,14 @@ export function ProgressionView({
         ? t.progression.pasteEmpty
         : pasteFeedback.kind === 'unrecognized'
           ? t.progression.pasteUnrecognized(pasteFeedback.list)
-          : pasteFeedback.kind === 'skipped'
-            ? t.progression.pasteSuccessSkipped(pasteFeedback.count, pasteFeedback.list)
-            : t.progression.pasteSuccess(pasteFeedback.count);
+          : pasteFeedback.kind === 'truncated'
+            ? t.progression.pasteSuccessTruncated(
+                pasteFeedback.count,
+                SAFE_MAX_PROGRESSION_SLOTS
+              )
+            : pasteFeedback.kind === 'skipped'
+              ? t.progression.pasteSuccessSkipped(pasteFeedback.count, pasteFeedback.list)
+              : t.progression.pasteSuccess(pasteFeedback.count);
 
   const handleSaveNewPlaylist = () => {
     const trimmed = playlistName.trim();
@@ -298,7 +355,7 @@ export function ProgressionView({
               capoFret > 0
                 ? transposeChordName(chord, capoFret, preferFlatsConcert)
                 : null;
-            const queueFull = slots.length >= 8;
+            const queueFull = slots.length >= SAFE_MAX_PROGRESSION_SLOTS;
 
             return (
               <div
@@ -313,7 +370,11 @@ export function ProgressionView({
                     type="button"
                     disabled={queueFull}
                     onClick={() => onAddChordToQueue(entry.chordId, entry.degree, entry.func)}
-                    title={queueFull ? t.progression.queueFullTitle : t.progression.addChordTitle(chord.name)}
+                    title={
+                      queueFull
+                        ? t.progression.queueFullTitle(SAFE_MAX_PROGRESSION_SLOTS)
+                        : t.progression.addChordTitle(chord.name)
+                    }
                     className="flex h-6 w-6 items-center justify-center rounded-md bg-white/90 text-zinc-700 shadow-2xs ring-1 ring-zinc-200/80 transition-colors hover:bg-emerald-600 hover:text-white disabled:cursor-not-allowed disabled:opacity-40 dark:bg-zinc-900/90 dark:text-zinc-200 dark:ring-zinc-700 dark:hover:bg-emerald-500 dark:hover:text-white"
                   >
                     <Plus className="h-3.5 w-3.5" />
@@ -392,10 +453,13 @@ export function ProgressionView({
       <section className="space-y-4 rounded-2xl border border-zinc-200/90 bg-white p-4 shadow-xs dark:border-zinc-800 dark:bg-[#141417] sm:p-5">
         {/* AI Optimization Banner */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-100 pb-3.5 dark:border-zinc-800/80">
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
             <h2 className="text-[15px] font-semibold text-zinc-900 dark:text-zinc-50">
               {t.progression.chainTitle}
             </h2>
+            <span className="inline-flex items-center rounded-lg border border-zinc-200/90 bg-zinc-50 px-2 py-0.5 text-[12px] font-semibold tabular-nums text-zinc-600 dark:border-zinc-700/80 dark:bg-zinc-800/75 dark:text-zinc-300">
+              {t.progression.slotCountBadge(slots.length)}
+            </span>
             <div className="flex items-center gap-2 rounded-lg bg-zinc-100/90 px-3 py-1 text-[13px] tabular-nums dark:bg-zinc-800/75">
               <span className="text-zinc-600 dark:text-zinc-400">{t.progression.currentAvg}</span>
               <span className="font-bold text-zinc-900 dark:text-zinc-100">
@@ -454,7 +518,10 @@ export function ProgressionView({
         </div>
 
         {/* Horizontal Scrollable Chord Cards (With MiniChordSvg) + Soft Emerald Transition Bridges */}
-        <div className="studio-scroll flex items-stretch gap-2 overflow-x-auto pb-2">
+        <div
+          ref={queueScrollRef}
+          className="studio-scroll flex items-stretch gap-2 overflow-x-auto pb-2"
+        >
           {slots.map((slot, idx) => {
             const chord = CHORD_DB[slot.chordId];
             if (!chord) return null;
@@ -477,7 +544,13 @@ export function ProgressionView({
             );
 
             return (
-              <div key={slot.uid} className="flex shrink-0 items-stretch gap-2">
+              <div
+                key={slot.uid}
+                ref={(el) => {
+                  slotCardRefs.current[idx] = el;
+                }}
+                className="flex shrink-0 items-stretch gap-2"
+              >
                 {/* Chord Card (Preserved clean bg + MiniChordSvg) */}
                 <div
                   className={`flex w-[178px] flex-col justify-between rounded-xl border p-2.5 transition-colors ${

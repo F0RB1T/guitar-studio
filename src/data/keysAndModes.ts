@@ -7,6 +7,10 @@ import type {
   SavedPlaylist,
 } from '../types';
 
+/** Anti-misoperation safety guards for custom progression length / accidental giant pastes */
+export const SAFE_MAX_PROGRESSION_SLOTS = 128;
+export const SAFE_MAX_PASTE_CHARS = 2400;
+
 function mk(
   degree: string,
   chordId: string,
