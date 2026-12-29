@@ -175,6 +175,7 @@ export function App() {
   const [progress, setProgress] = useState<number>(0);
   const [slowMotion, setSlowMotion] = useState<boolean>(false);
   const [isAnimatingOnce, setIsAnimatingOnce] = useState<boolean>(false);
+  const [isPlayingSequence, setIsPlayingSequence] = useState<boolean>(false);
   const [activeStrings, setActiveStrings] = useState<number[]>([]);
 
   // Rhythm Trainer & Speed Trainer State
@@ -209,6 +210,8 @@ export function App() {
 
   // Animation RAF & Timer Refs
   const animRafRef = useRef<number | null>(null);
+  const singleAnimTimeoutRef = useRef<number | null>(null);
+  const sequenceRunIdRef = useRef<number>(0);
   const stringGlowTimeoutRef = useRef<number | null>(null);
 
   const keyDef = KEY_MODE_DB[keyId] ?? KEY_MODE_DB.C;
@@ -254,17 +257,27 @@ export function App() {
     [activePair.fromVoicing, activePair.toVoicing]
   );
 
-  const cancelSingleAnim = useCallback(() => {
+  const cancelRafOnly = useCallback(() => {
     if (animRafRef.current !== null) {
       window.cancelAnimationFrame(animRafRef.current);
       animRafRef.current = null;
     }
-    setIsAnimatingOnce(false);
   }, []);
+
+  const cancelSingleAnim = useCallback(() => {
+    cancelRafOnly();
+    if (singleAnimTimeoutRef.current !== null) {
+      window.clearTimeout(singleAnimTimeoutRef.current);
+      singleAnimTimeoutRef.current = null;
+    }
+    sequenceRunIdRef.current += 1;
+    setIsAnimatingOnce(false);
+    setIsPlayingSequence(false);
+  }, [cancelRafOnly]);
 
   const triggerSmoothTransition = useCallback(
     (fromVal: number, toVal: number, durationMs: number, onComplete?: () => void) => {
-      cancelSingleAnim();
+      cancelRafOnly();
       const startTime = performance.now();
       const stepFrame = (now: number) => {
         const t = Math.min(1, (now - startTime) / durationMs);
@@ -278,7 +291,7 @@ export function App() {
       };
       animRafRef.current = window.requestAnimationFrame(stepFrame);
     },
-    [cancelSingleAnim]
+    [cancelRafOnly]
   );
 
   const flashStrings = useCallback((strings: number[]) => {
@@ -309,19 +322,102 @@ export function App() {
     setActiveTab(nextTab);
   };
 
-  // Single-shot transition demonstration
+  // Single-shot transition demonstration (current chord pair)
   const handlePlayOnce = () => {
     stopLoopPlayback();
+    const runId = ++sequenceRunIdRef.current;
     setIsAnimatingOnce(true);
     setProgress(0);
-    audioEngine.strumChord(activePair.fromVoicing, capoFret, { direction: 'D', accent: true });
+    const struckFrom = audioEngine.strumChord(activePair.fromVoicing, capoFret, {
+      direction: 'D',
+      accent: true,
+    });
+    flashStrings(struckFrom);
     const duration = slowMotion ? 1900 : 950;
-    window.setTimeout(() => {
+    singleAnimTimeoutRef.current = window.setTimeout(() => {
+      if (sequenceRunIdRef.current !== runId) return;
       triggerSmoothTransition(0, 1, duration, () => {
+        if (sequenceRunIdRef.current !== runId) return;
         setIsAnimatingOnce(false);
-        audioEngine.strumChord(activePair.toVoicing, capoFret, { direction: 'D', accent: true });
+        const struckTo = audioEngine.strumChord(activePair.toVoicing, capoFret, {
+          direction: 'D',
+          accent: true,
+        });
+        flashStrings(struckTo);
       });
     }, 280);
+  };
+
+  // Single-shot full progression sequence demonstration (plays slots[0] -> ... -> slots[n-1] once)
+  const handlePlaySequenceOnce = () => {
+    if (isPlayingSequence) {
+      stopLoopPlayback();
+      return;
+    }
+    if (slots.length < 2) {
+      handlePlayOnce();
+      return;
+    }
+    stopLoopPlayback();
+    const runId = ++sequenceRunIdRef.current;
+    const snapshot = slots.map((s) => {
+      const ch = CHORD_DB[s.chordId] ?? CHORD_DB.C;
+      return ch.voicings[s.voicingIdx] ?? ch.voicings[0];
+    });
+    const currentCapo = capoFret;
+    setIsPlayingSequence(true);
+
+    const runBridge = (bridgeIdx: number) => {
+      if (sequenceRunIdRef.current !== runId) return;
+      const fromVoicing = snapshot[bridgeIdx];
+      const toVoicing = snapshot[bridgeIdx + 1];
+      setActiveBridgeIdx(bridgeIdx);
+      setProgress(0);
+
+      const startTransition = () => {
+        if (sequenceRunIdRef.current !== runId) return;
+        const transMs = liveRefs.current.slowMotion ? 1700 : 900;
+        triggerSmoothTransition(0, 1, transMs, () => {
+          if (sequenceRunIdRef.current !== runId) return;
+          const nextSlotIdx = bridgeIdx + 1;
+          setPlayingSlotIdx(nextSlotIdx);
+          const struckTo = audioEngine.strumChord(toVoicing, currentCapo, {
+            direction: 'D',
+            accent: true,
+          });
+          flashStrings(struckTo);
+
+          if (nextSlotIdx < snapshot.length - 1) {
+            const holdMs = liveRefs.current.slowMotion ? 560 : 340;
+            singleAnimTimeoutRef.current = window.setTimeout(() => {
+              runBridge(nextSlotIdx);
+            }, holdMs);
+          } else {
+            const finishMs = liveRefs.current.slowMotion ? 680 : 480;
+            singleAnimTimeoutRef.current = window.setTimeout(() => {
+              if (sequenceRunIdRef.current !== runId) return;
+              setIsPlayingSequence(false);
+              setPlayingSlotIdx(null);
+            }, finishMs);
+          }
+        });
+      };
+
+      if (bridgeIdx === 0) {
+        setPlayingSlotIdx(0);
+        const struckFrom = audioEngine.strumChord(fromVoicing, currentCapo, {
+          direction: 'D',
+          accent: true,
+        });
+        flashStrings(struckFrom);
+        const initialHoldMs = liveRefs.current.slowMotion ? 520 : 320;
+        singleAnimTimeoutRef.current = window.setTimeout(startTransition, initialHoldMs);
+      } else {
+        startTransition();
+      }
+    };
+
+    runBridge(0);
   };
 
   // Refs for live rhythm loop scheduler
@@ -343,6 +439,7 @@ export function App() {
     metronomeOn,
     speedConfig,
     bpm,
+    slowMotion,
   });
   liveRefs.current = {
     activeTab,
@@ -356,6 +453,7 @@ export function App() {
     metronomeOn,
     speedConfig,
     bpm,
+    slowMotion,
   };
 
   // Rhythm + Speed Trainer Loop Effect
@@ -642,6 +740,7 @@ export function App() {
   useEffect(() => {
     return () => {
       if (animRafRef.current !== null) window.cancelAnimationFrame(animRafRef.current);
+      if (singleAnimTimeoutRef.current !== null) window.clearTimeout(singleAnimTimeoutRef.current);
       if (stringGlowTimeoutRef.current !== null) window.clearTimeout(stringGlowTimeoutRef.current);
       audioEngine.stopDronePad(true);
     };
@@ -683,6 +782,8 @@ export function App() {
                 dpResult={dpResult}
                 playlists={allPlaylists}
                 onSelectBridge={(idx) => {
+                  cancelSingleAnim();
+                  setPlayingSlotIdx(null);
                   setActiveBridgeIdx(idx);
                   setProgress(0);
                 }}
@@ -753,12 +854,19 @@ export function App() {
                   progress={progress}
                   onProgressChange={(v) => {
                     cancelSingleAnim();
+                    setPlayingSlotIdx(null);
                     setProgress(v);
                   }}
                   slowMotion={slowMotion}
                   onToggleSlowMotion={() => setSlowMotion((v) => !v)}
                   onPlayOnce={handlePlayOnce}
                   isAnimatingOnce={isAnimatingOnce}
+                  onPlaySequenceOnce={
+                    activeTab === 'progression' && slots.length >= 2
+                      ? handlePlaySequenceOnce
+                      : undefined
+                  }
+                  isPlayingSequence={isPlayingSequence}
                   annotationMode={annotationMode}
                   onAnnotationChange={setAnnotationMode}
                   capoFret={capoFret}

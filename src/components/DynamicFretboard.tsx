@@ -1,4 +1,4 @@
-import { Play, Rewind, Volume2, Zap } from 'lucide-react';
+import { ListMusic, Play, Rewind, Square, Volume2, Zap } from 'lucide-react';
 import type {
   AnnotationMode,
   ChordDef,
@@ -29,6 +29,8 @@ interface DynamicFretboardProps {
   onToggleSlowMotion: () => void;
   onPlayOnce: () => void;
   isAnimatingOnce: boolean;
+  onPlaySequenceOnce?: () => void;
+  isPlayingSequence?: boolean;
   annotationMode: AnnotationMode;
   onAnnotationChange: (mode: AnnotationMode) => void;
   capoFret: number;
@@ -70,6 +72,8 @@ export function DynamicFretboard({
   onToggleSlowMotion,
   onPlayOnce,
   isAnimatingOnce,
+  onPlaySequenceOnce,
+  isPlayingSequence = false,
   annotationMode,
   onAnnotationChange,
   capoFret,
@@ -775,16 +779,41 @@ export function DynamicFretboard({
       {/* Bottom Interactive Timeline Scrubber + Slow-Mo + Kinematic Legend */}
       <div className="flex flex-col gap-3 pt-1 xl:flex-row xl:items-center xl:justify-between">
         <div className="flex w-full flex-wrap items-center gap-2.5 sm:gap-3 xl:w-auto xl:flex-1">
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={onPlayOnce}
-              disabled={isAnimatingOnce}
+              disabled={isAnimatingOnce || isPlayingSequence}
               className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-[13px] font-medium text-white shadow-2xs transition-colors hover:bg-emerald-700 disabled:opacity-60 dark:bg-emerald-500 dark:hover:bg-emerald-400"
             >
               <Play className="h-3.5 w-3.5 fill-current" />
               {t.fretboard.playOnce}
             </button>
+
+            {onPlaySequenceOnce && (
+              <button
+                type="button"
+                onClick={onPlaySequenceOnce}
+                disabled={isAnimatingOnce && !isPlayingSequence}
+                className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl border px-3 py-2 text-[13px] font-medium transition-colors disabled:opacity-60 ${
+                  isPlayingSequence
+                    ? 'border-rose-500 bg-rose-600 text-white hover:bg-rose-700 dark:border-rose-500 dark:bg-rose-600 dark:hover:bg-rose-500'
+                    : 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 dark:border-emerald-700/70 dark:bg-emerald-950/50 dark:text-emerald-300 dark:hover:bg-emerald-900/60'
+                }`}
+              >
+                {isPlayingSequence ? (
+                  <>
+                    <Square className="h-3.5 w-3.5 fill-current" />
+                    {t.fretboard.stopSequence}
+                  </>
+                ) : (
+                  <>
+                    <ListMusic className="h-3.5 w-3.5" />
+                    {t.fretboard.playSequenceOnce}
+                  </>
+                )}
+              </button>
+            )}
 
             <button
               type="button"

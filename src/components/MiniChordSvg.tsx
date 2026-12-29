@@ -29,20 +29,22 @@ export function MiniChordSvg({
   majorRootPc,
   preferFlats,
   isDark = false,
-  className = 'mt-1 h-[156px] w-full max-w-[152px] select-none',
+  className = 'mt-1.5 h-[182px] w-full max-w-[184px] select-none',
 }: MiniChordSvgProps) {
   const { startFret, endFret } = computeFretWindow([voicing], 4);
   const fretsCount = Math.max(4, Math.min(5, endFret - startFret + 1));
 
-  const W = 156;
-  const H = 178;
-  const padL = 26;
-  const padR = 16;
-  const padT = 32;
-  const padB = 14;
-  const gridW = W - padL - padR;
-  const gridH = H - padT - padB;
-  const sGap = gridW / 5;
+  // Tight margins maximize fretboard & label clarity inside existing card bounds
+  const hasPositionLabel = startFret > 1;
+  const padL = hasPositionLabel ? 36 : 15;
+  const padR = 15;
+  const gridW = 120;
+  const W = padL + gridW + padR;
+  const padT = 30;
+  const padB = 8;
+  const gridH = 130;
+  const H = padT + gridH + padB;
+  const sGap = gridW / 5; // 24px between adjacent strings
   const fGap = gridH / fretsCount;
 
   const xOfS = (sIdx: number) => padL + sIdx * sGap;
@@ -57,14 +59,15 @@ export function MiniChordSvg({
   return (
     <svg viewBox={`0 0 ${W} ${H}`} className={className} aria-hidden="true">
       {/* Base Fret Label for High Positions */}
-      {startFret > 1 && (
+      {hasPositionLabel && (
         <text
-          x={10}
-          y={padT + fGap * 0.65}
-          textAnchor="middle"
+          x={padL - 14}
+          y={padT + fGap * 0.5}
+          textAnchor="end"
+          dominantBaseline="central"
           className="fill-zinc-600 dark:fill-zinc-400"
-          fontSize="11"
-          fontWeight="700"
+          fontSize="10.5"
+          fontWeight="800"
         >
           {startFret}fr
         </text>
@@ -73,11 +76,11 @@ export function MiniChordSvg({
       {/* Nut or Capo Bar */}
       {startFret === 1 ? (
         <rect
-          x={padL - 1}
-          y={padT - 3}
-          width={gridW + 2}
-          height={5}
-          rx={1.5}
+          x={padL - 1.5}
+          y={padT - 3.5}
+          width={gridW + 3}
+          height={5.5}
+          rx={2}
           className={capoFret > 0 ? 'fill-amber-600' : 'fill-slate-600 dark:fill-zinc-400'}
         />
       ) : (
@@ -87,7 +90,7 @@ export function MiniChordSvg({
           x2={padL + gridW}
           y2={padT}
           className="stroke-zinc-400 dark:stroke-zinc-600"
-          strokeWidth={1.5}
+          strokeWidth={1.6}
         />
       )}
 
@@ -102,7 +105,7 @@ export function MiniChordSvg({
             x2={padL + gridW}
             y2={y}
             className="stroke-zinc-300 dark:stroke-zinc-700"
-            strokeWidth={1.2}
+            strokeWidth={1.3}
           />
         );
       })}
@@ -116,7 +119,7 @@ export function MiniChordSvg({
           x2={xOfS(s)}
           y2={padT + gridH}
           className="stroke-zinc-400 dark:stroke-zinc-600"
-          strokeWidth={1.6 - s * 0.14}
+          strokeWidth={1.8 - s * 0.16}
         />
       ))}
 
@@ -124,16 +127,18 @@ export function MiniChordSvg({
       {[0, 1, 2, 3, 4, 5].map((s) => {
         const f = voicing.frets[s];
         const x = xOfS(s);
+        const topCy = padT - 15;
         if (f === null) {
           return (
             <text
               key={`mo-${s}`}
               x={x}
-              y={padT - 10}
+              y={topCy}
               textAnchor="middle"
-              className="fill-zinc-400 dark:fill-zinc-500"
-              fontSize="11.5"
-              fontWeight="700"
+              dominantBaseline="central"
+              className="fill-zinc-500 dark:fill-zinc-400"
+              fontSize="14.5"
+              fontWeight="800"
             >
               ×
             </text>
@@ -154,34 +159,37 @@ export function MiniChordSvg({
                   majorRootPc,
                   preferFlats,
                 });
+          const openFontSize =
+            openLabel.length >= 3 ? '8.2' : openLabel.length === 2 ? '9.2' : '10.8';
           return (
             <g key={`mo-${s}`}>
               {isOpenRoot && (
                 <circle
                   cx={x}
-                  cy={padT - 14}
-                  r={9.4}
+                  cy={topCy}
+                  r={10.8}
                   fill="none"
                   stroke="#fb7185"
-                  strokeWidth={1.4}
+                  strokeWidth={1.5}
                   opacity={0.85}
                 />
               )}
               <circle
                 cx={x}
-                cy={padT - 14}
-                r={7.1}
+                cy={topCy}
+                r={8.8}
                 fill={isOpenRoot ? '#e11d48' : openFill}
                 stroke={isOpenRoot ? '#ffffff' : openStroke}
-                strokeWidth={1.3}
+                strokeWidth={1.4}
               />
               <text
                 x={x}
-                y={padT - 11.2}
+                y={topCy + 0.3}
                 textAnchor="middle"
+                dominantBaseline="central"
                 fill={isOpenRoot ? '#ffffff' : openText}
-                fontSize={openLabel.length >= 2 ? '7.5' : '8.2'}
-                fontWeight="700"
+                fontSize={openFontSize}
+                fontWeight="800"
               >
                 {openLabel}
               </text>
@@ -200,11 +208,11 @@ export function MiniChordSvg({
         return (
           <rect
             key={`mb-${idx}`}
-            x={x1 - 7}
-            y={y - 7.5}
-            width={x2 - x1 + 14}
-            height={15}
-            rx={7.5}
+            x={x1 - 9.5}
+            y={y - 9.5}
+            width={x2 - x1 + 19}
+            height={19}
+            rx={9.5}
             className="fill-slate-600 dark:fill-slate-500"
             opacity={0.9}
           />
@@ -230,34 +238,37 @@ export function MiniChordSvg({
           majorRootPc,
           preferFlats,
         });
+        const dotFontSize =
+          label.length >= 3 ? '9' : label.length === 2 ? '10.6' : '12.4';
         return (
           <g key={`md-${s}`}>
             {isRoot && (
               <circle
                 cx={x}
                 cy={y}
-                r={11}
+                r={11.8}
                 fill="none"
                 stroke="#fb7185"
-                strokeWidth={1.5}
+                strokeWidth={1.6}
                 opacity={0.9}
               />
             )}
             <circle
               cx={x}
               cy={y}
-              r={8.5}
+              r={10.1}
               fill={isRoot ? '#e11d48' : stdDotFill}
               stroke={isRoot ? '#ffffff' : isDark ? '#18181b' : '#ffffff'}
-              strokeWidth={1.3}
+              strokeWidth={1.4}
             />
             <text
               x={x}
-              y={y + 3.2}
+              y={y + 0.4}
               textAnchor="middle"
+              dominantBaseline="central"
               fill={isRoot ? '#ffffff' : stdDotText}
-              fontSize={label.length >= 3 ? '7.5' : '9'}
-              fontWeight="700"
+              fontSize={dotFontSize}
+              fontWeight="800"
             >
               {label}
             </text>

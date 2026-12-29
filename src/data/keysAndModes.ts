@@ -551,3 +551,67 @@ export function inferChordDegreeInKey(
   }
   return { degree: '色', func: 'borrowed' };
 }
+
+const ROMAN_TO_ARABIC: [string, string][] = [
+  ['vii', '7'],
+  ['vi', '6'],
+  ['iv', '4'],
+  ['iii', '3'],
+  ['ii', '2'],
+  ['v', '5'],
+  ['i', '1'],
+];
+
+const MAJOR_SEMI_TO_ARABIC = [
+  '1',
+  'b2',
+  '2',
+  'b3',
+  '3',
+  '4',
+  '#4',
+  '5',
+  'b6',
+  '6',
+  'b7',
+  '7',
+];
+
+const MINOR_SEMI_TO_ARABIC = [
+  '1',
+  'b2',
+  '2',
+  '3',
+  '#3',
+  '4',
+  '#4',
+  '5',
+  '6',
+  '#6',
+  '7',
+  '#7',
+];
+
+/** Convert a Roman numeral chord degree (e.g. 'I', 'vi', 'V/7', 'vii°', 'iv') to an Arabic scale degree ('1'..'7', or chromatic e.g. 'b7'). */
+export function formatArabicScaleDegree(
+  degree: string | undefined,
+  chordRootPc?: number,
+  keyTonicPc?: number,
+  mode: 'major' | 'minor' = 'major'
+): string {
+  if (degree && degree !== '色') {
+    const cleaned = degree.trim();
+    const match = cleaned.match(/^([b#]?)(vii|vi|iv|iii|ii|v|i)/i);
+    if (match) {
+      const accidental = match[1] ?? '';
+      const romanLower = match[2].toLowerCase();
+      const found = ROMAN_TO_ARABIC.find(([r]) => r === romanLower);
+      if (found) return `${accidental}${found[1]}`;
+    }
+  }
+  if (typeof chordRootPc === 'number' && typeof keyTonicPc === 'number') {
+    const semi = (((chordRootPc - keyTonicPc) % 12) + 12) % 12;
+    return mode === 'minor' ? MINOR_SEMI_TO_ARABIC[semi] : MAJOR_SEMI_TO_ARABIC[semi];
+  }
+  return '?';
+}

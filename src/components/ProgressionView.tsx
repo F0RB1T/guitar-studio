@@ -20,6 +20,7 @@ import type {
 } from '../types';
 import { CHORD_DB, resolveChordId } from '../data/chords';
 import {
+  formatArabicScaleDegree,
   inferChordDegreeInKey,
   KEY_MODE_DB,
   MAJOR_KEY_IDS,
@@ -302,7 +303,7 @@ export function ProgressionView({
             return (
               <div
                 key={`${entry.degree}-${entry.chordId}`}
-                className={`group relative flex flex-col justify-between rounded-xl border p-2.5 transition-colors ${st.border} ${st.bg}`}
+                className={`group relative flex flex-col justify-between rounded-xl border p-2 transition-colors sm:p-2.5 ${st.border} ${st.bg}`}
               >
                 <div className="flex items-center justify-between gap-1">
                   <span className={`text-[12px] font-bold ${st.degreeText}`}>
@@ -347,7 +348,7 @@ export function ProgressionView({
                     majorRootPc={keyDef.majorRootPc}
                     preferFlats={preferFlatsConcert}
                     isDark={isDark}
-                    className="mt-1 h-[108px] w-full max-w-[116px] select-none"
+                    className="mt-1 h-[138px] w-full max-w-[144px] select-none"
                   />
                 </button>
               </div>
@@ -468,12 +469,18 @@ export function ProgressionView({
             const transition = dpResult.currentTransitions[idx];
             const isWrapBridge = idx === slots.length - 1;
             const degreeLabel = slot.degree === '色' ? getBorrowedDegreeLabel() : slot.degree;
+            const arabicDegree = formatArabicScaleDegree(
+              slot.degree,
+              chord.rootPc,
+              keyDef.tonicPc,
+              keyDef.mode
+            );
 
             return (
               <div key={slot.uid} className="flex shrink-0 items-stretch gap-2">
                 {/* Chord Card (Preserved clean bg + MiniChordSvg) */}
                 <div
-                  className={`flex w-[168px] flex-col justify-between rounded-xl border p-2.5 transition-colors ${
+                  className={`flex w-[178px] flex-col justify-between rounded-xl border p-2.5 transition-colors ${
                     isPlaying
                       ? 'border-emerald-500 bg-emerald-50/75 ring-2 ring-emerald-500/30 dark:bg-emerald-950/40'
                       : isBridgeStart || isBridgeEnd
@@ -481,11 +488,11 @@ export function ProgressionView({
                         : 'border-zinc-200 bg-zinc-50/55 dark:border-zinc-800 dark:bg-zinc-900/55'
                   }`}
                 >
-                  {/* Top row: Index + Degree + Audition/Remove */}
+                  {/* Top row: Arabic Degree + Roman Degree + Audition/Remove */}
                   <div className="flex items-center justify-between gap-1">
                     <div className="flex items-center gap-1.5 text-[12px]">
-                      <span className="inline-flex h-5 w-5 items-center justify-center rounded-md bg-emerald-100 font-semibold tabular-nums text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300">
-                        {idx + 1}
+                      <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-md bg-emerald-100 px-1 font-semibold tabular-nums text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300">
+                        {arabicDegree}
                       </span>
                       {degreeLabel && (
                         <span className="font-semibold text-zinc-500 dark:text-zinc-400">
@@ -552,7 +559,7 @@ export function ProgressionView({
                       majorRootPc={keyDef.majorRootPc}
                       preferFlats={preferFlatsConcert}
                       isDark={isDark}
-                      className="mt-0.5 h-[116px] w-full max-w-[126px] select-none"
+                      className="mt-0.5 h-[146px] w-full max-w-[156px] select-none"
                     />
                   </button>
 

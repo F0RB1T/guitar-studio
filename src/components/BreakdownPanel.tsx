@@ -113,7 +113,7 @@ function MiniChordCard({
         majorRootPc={majorRootPc}
         preferFlats={preferFlats}
         isDark={isDark}
-        className="mt-1 h-[156px] w-full max-w-[152px] select-none"
+        className="mt-1.5 h-[182px] w-full max-w-[184px] select-none"
       />
     </button>
   );

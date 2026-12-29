@@ -122,6 +122,8 @@ export interface UiMessages {
     fretWithConcert: (fret: number, concert: number) => string;
     fretOnly: (fret: number) => string;
     playOnce: string;
+    playSequenceOnce: string;
+    stopSequence: string;
     slowMo: string;
     scrubberAria: string;
     legendAnchor: string;
@@ -383,6 +385,8 @@ export const UI_MESSAGES: Record<Locale, UiMessages> = {
       fretWithConcert: (f, c) => `${f}品(实${c})`,
       fretOnly: (f) => `${f}品`,
       playOnce: '单次演示',
+      playSequenceOnce: '整段演示',
+      stopSequence: '停止演示',
       slowMo: '0.5x 慢镜',
       scrubberAria: '手动逐帧拖动换指进度',
       legendAnchor: '锚点保留',
@@ -651,6 +655,8 @@ export const UI_MESSAGES: Record<Locale, UiMessages> = {
       fretWithConcert: (f, c) => `${f}格(實${c})`,
       fretOnly: (f) => `${f}格`,
       playOnce: '單次示範',
+      playSequenceOnce: '整段示範',
+      stopSequence: '停止示範',
       slowMo: '0.5x 慢鏡',
       scrubberAria: '手動逐格拖曳換指進度',
       legendAnchor: '錨點保留',
@@ -921,6 +927,8 @@ export const UI_MESSAGES: Record<Locale, UiMessages> = {
       fretWithConcert: (f, c) => `F${f} (${c})`,
       fretOnly: (f) => `${f}fr`,
       playOnce: 'Demo Once',
+      playSequenceOnce: 'Demo Sequence',
+      stopSequence: 'Stop Demo',
       slowMo: '0.5x Slow',
       scrubberAria: 'Scrub transition frame manually',
       legendAnchor: 'Anchor',
@@ -1190,6 +1198,8 @@ export const UI_MESSAGES: Record<Locale, UiMessages> = {
       fretWithConcert: (f, c) => `${f}F(実${c})`,
       fretOnly: (f) => `${f}F`,
       playOnce: '1回デモ',
+      playSequenceOnce: '全体デモ',
+      stopSequence: 'デモ停止',
       slowMo: '0.5倍スロー',
       scrubberAria: '移行フレームを手動でスクラブ',
       legendAnchor: '軸指キープ',
@@ -1459,6 +1469,8 @@ export const UI_MESSAGES: Record<Locale, UiMessages> = {
       fretWithConcert: (f, c) => `${f}F(실${c})`,
       fretOnly: (f) => `${f}F`,
       playOnce: '1회 시연',
+      playSequenceOnce: '전체 시연',
+      stopSequence: '시연 중지',
       slowMo: '0.5x 슬로모션',
       scrubberAria: '전환 프레임 수동 조절',
       legendAnchor: '앵커 유지',
