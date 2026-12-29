@@ -12,7 +12,7 @@
 
 ## 中文
 
-**Guitar Studio** 是一站式网页版吉他交互式可视化练习工作台，集**调式和声编排**、**和弦转换运动学**、**右手节奏律动与 A/B 对比实验室**以及 **五大 CAGED 指型音阶驾驶舱**于一体。所有音色均通过浏览器原生 Web Audio API 实时合成，零外部音频依赖，开箱即用。
+**Guitar Studio** 是一站式网页版吉他交互式可视化练习工作台，集**调式和声编排**、**和弦转换运动学**、**右手节奏律动与 A/B 对比实验室**以及**五大 CAGED 指型音阶实验室**于一体。所有音色均通过浏览器原生 Web Audio API 实时合成，零外部音频依赖，开箱即用。
 
 - **在线体验**：https://guitar.f0rb1t.com
 
@@ -23,7 +23,7 @@
 | **调式和声** | 顺阶和声编排与变调夹换调 | 9 大常用调式矩阵、24 套经典走向模板、环形 DP 最优指法、24 大小调智能 Capo 推荐、整段连贯演示与歌单收藏 |
 | **和弦转换** | 双和弦运动学轨迹精析 | 65 个和弦 / 106 种指型、高精度动态 SVG 指板、锚点 / 滑轨 / 跨弦 / 横按可视化、0.5x 慢镜与逐指动作拆解 |
 | **节奏律动** | 右手扫弦与分解交互实验室 | 单轨练习手选 16 种节奏型、A/B 对比 12 组内置课题、6 弦实时扫拨动画、可编辑六线谱（TAB）、双向联动和声走向与和弦转换 |
-| **CAGED 音阶** | 五大指型移调与系统化训练 | Mi / Sol / La / Si-Do / Re 五大指型 × 12 大调、自然大调 / 五声 / 布鲁斯、三度模进滚指预警、盲找抽题、垫音 Pad 与 15 分钟驾驶舱 |
+| **CAGED 音阶** | 五大指型移调与系统化训练 | Mi / Sol / La / Si-Do / Re 五大指型 × 12 大调、自然大调 / 五声 / 布鲁斯、三度模进滚指预警、盲找抽题、垫音 Pad 与多档位练琴倒计时 |
 
 ### 核心功能详解
 
@@ -44,7 +44,7 @@
   - **精细化练习工具与跨模块双向联动**：支持单拍切片循环（循环第 1–4 拍）、分层弦区 / 全弦均扫切换、节拍器与细分滴答、实时高亮的可点击节奏口诀，并支持在**「调内走向」**与**「和弦转换」**之间一键切换——完整联动和弦转换页中选中的两个和弦及精确指型，同时联动全局 Capo 移调。
 - **五大 CAGED 指型音阶实验室**
   - 覆盖 Mi / Sol / La / Si-Do / Re 五大指型与 12 大调实时移调（同步标示关系自然小调），支持自然大调（7 音）/ 五声音阶（5 音）/ 布鲁斯（+b3/b5）切换、单指型特写与 0–15 品全景视图、CAGED 和弦轮廓虚线圈与 1·3·5 三和弦内音高亮。
-  - 内置 4 大日常训练模块（基础音阶上下行、三度模进与同品滚指预警、全指板移调盲找抽题、环境垫音 Pad 与五声乐句示范）、实时交替拨弦大屏与 15 分钟四阶段倒计时驾驶舱。
+  - 内置 4 大日常训练模块（基础音阶上下行、三度模进与同品滚指预警、全指板移调盲找抽题、环境垫音 Pad 与五声乐句示范）、实时交替拨弦大屏与四阶段练琴倒计时（支持 `10 / 15 / 20 / 30` 分钟预设、各阶段自定义时长、自动推进与 `+1 分钟` 延时并持久化保存）。
 - **多语言、多主题与零依赖音频引擎**
   - 完整支持 5 种界面与乐理数据语言（简体中文 / 繁體中文 / English / 日本語 / 한국어），支持跟随系统 / 浅色（暖枫木指板）/ 深色（玫瑰木指板）主题并自动持久化。
   - 内置纯 Web Audio API 实时音频合成器，覆盖拨弦、分层扫弦、闷音切音、强弱节拍器、细分滴答与和声垫音 Pad。
@@ -79,7 +79,7 @@ npm run preview    # 本地预览构建产物
 
 ## English
 
-**Guitar Studio** is an all-in-one interactive web studio for guitar practice and fretboard visualization, uniting **Diatonic Harmony Arranging**, **Chord Transition Kinematics**, a **Right-Hand Rhythm & A/B Comparison Lab**, and a **CAGED Five-Shape Scale Cockpit**. All guitar tones, percussive mutes, clicks, and ambient pads are synthesized in real time via the browser's native Web Audio API with zero external audio assets.
+**Guitar Studio** is an all-in-one interactive web studio for guitar practice and fretboard visualization, uniting **Diatonic Harmony Arranging**, **Chord Transition Kinematics**, a **Right-Hand Rhythm & A/B Comparison Lab**, and a **CAGED Five-Shape Scale Lab**. All guitar tones, percussive mutes, clicks, and ambient pads are synthesized in real time via the browser's native Web Audio API with zero external audio assets.
 
 - **Live Demo**: https://guitar.f0rb1t.com
 
@@ -90,7 +90,7 @@ npm run preview    # 本地预览构建产物
 | **Diatonic Harmony** | Progression arranging & Capo transposition | 9 common guitar keys, 24 progression templates, cyclic DP voicing-chain solver, 24-key smart Capo transposer, full-sequence demo, saved playlists |
 | **Chord Transitions** | Two-chord transition kinematics | 65 chords / 106 voicings, interactive SVG fretboard, anchor / slide / jump / barre visualization, 0.5x slow motion, per-finger breakdown |
 | **Rhythm Lab** | Right-hand strumming & arpeggio lab | Single-pattern mode (16 built-in + custom patterns), A/B compare mode (12 curated studies), 6-string live pick/PIMA animation, editable TAB grid, two-way chord & pair sync |
-| **CAGED Scales** | Five-shape transposition & daily drills | Mi / Sol / La / Si-Do / Re shapes × 12 keys, Major / Pentatonic / Blues, thirds with finger-roll alerts, blind quiz, ambient drone Pad, 15-min practice cockpit |
+| **CAGED Scales** | Five-shape transposition & daily drills | Mi / Sol / La / Si-Do / Re shapes × 12 keys, Major / Pentatonic / Blues, thirds with finger-roll alerts, blind quiz, ambient drone Pad, customizable 4-phase practice timer |
 
 ### Core Features
 
@@ -111,7 +111,7 @@ npm run preview    # 本地预览构建产物
   - **Focused Practice Tools & Two-Way Sync**: Beat-slice looping (loop any single beat), layered vs. full-sweep string-zone dynamics, metronome & subdivision ticks, clickable live vocalization mnemonics, Spacebar transport, and one-click switching between **Diatonic Progressions** and **Chord Transition Pairs** (preserving exact selected voicings and syncing two-way with the Chord Transitions tab and global Capo).
 - **Five CAGED Scale Shapes Studio**
   - Mi / Sol / La / Si-Do / Re shapes transposed live across all 12 keys (with relative natural minors), Major / Pentatonic / Blues modes, single-box and 0–15 fret panoramic views, CAGED chord-outline overlays, and 1·3·5 triad highlights.
-  - 4 structured practice modules (scale runs, diatonic thirds with same-fret finger-roll warnings, blind transposition drills, ambient drone pad & pentatonic lick demos), an alternate-picking monitor, and a 15-minute 4-phase timer cockpit.
+  - 4 structured practice modules (scale runs, diatonic thirds with same-fret finger-roll warnings, blind transposition drills, ambient drone pad & pentatonic lick demos), an alternate-picking monitor, and a 4-phase practice timer (`10 / 15 / 20 / 30`-minute presets, custom per-phase durations, auto-advance, `+1 min` extension, and `localStorage` persistence).
 - **Multi-Language, Studio Themes & Zero-Dependency Audio**
   - Full localization across 5 languages (`zh-CN`, `zh-TW`, `en`, `ja`, `ko`) and persistent System / Light (warm spruce) / Dark (rosewood) studio themes.
   - Pure Web Audio API synthesis engine for plucked notes, layered strums, muted chucks, metronome/subdivision clicks, and ambient drone pads.
