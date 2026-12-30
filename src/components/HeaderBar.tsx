@@ -4,6 +4,7 @@ import {
   Check,
   ChevronDown,
   Compass,
+  Fingerprint,
   GitCompareArrows,
   Globe,
   Monitor,
@@ -28,6 +29,7 @@ const TAB_ICONS: { id: WorkspaceTab; icon: typeof Music2 }[] = [
   { id: 'progression', icon: Music2 },
   { id: 'pair', icon: GitCompareArrows },
   { id: 'rhythm-lab', icon: AudioLines },
+  { id: 'spider', icon: Fingerprint },
   { id: 'scales', icon: Compass },
 ];
 
@@ -148,7 +150,7 @@ export function HeaderBar({
                 key={id}
                 type="button"
                 onClick={() => onTabChange(id)}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[13px] font-medium transition-colors duration-150 sm:px-3 ${
+                className={`inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[13px] font-medium transition-colors duration-150 sm:px-2.5 xl:px-3 ${
                   active
                     ? 'bg-white text-emerald-700 shadow-xs ring-1 ring-zinc-200/80 dark:bg-zinc-900 dark:text-emerald-300 dark:ring-zinc-700/80'
                     : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
@@ -164,7 +166,7 @@ export function HeaderBar({
 
         {/* Right Group: Capo Badge + Language Switcher + Graphical Theme Switcher */}
         <div className="flex items-center gap-2 lg:justify-self-end">
-          {capoFret > 0 && activeTab !== 'scales' && (
+          {capoFret > 0 && activeTab !== 'scales' && activeTab !== 'spider' && (
             <span className="hidden items-center rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-[13px] font-semibold tabular-nums text-amber-800 dark:border-amber-700/60 dark:bg-amber-950/50 dark:text-amber-300 sm:inline-flex">
               {t.header.capoBadge(capoFret)}
             </span>

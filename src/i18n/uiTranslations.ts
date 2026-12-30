@@ -1,4 +1,4 @@
-import type { AnnotationMode, Locale, ThemePreference, WorkspaceTab } from '../types';
+import type { AnnotationMode, Locale, SpiderFinger, ThemePreference, WorkspaceTab } from '../types';
 
 export interface LocaleOption {
   id: Locale;
@@ -367,19 +367,77 @@ export interface UiMessages {
     minorCenterLabel: string;
     handStrengthLabel: string;
   };
+  spider: {
+    title: string;
+    subtitle: (fingerName: string, totalTime: string) => string;
+    legendSolid: string;
+    legendLightTouch: string;
+    legendCrossString: string;
+    legendThumbCenter: string;
+    legendLiftLow: string;
+    targetFingerLabel: string;
+    fingerShort: Record<SpiderFinger, string>;
+    fingerFull: Record<SpiderFinger, string>;
+    fretPositionLabel: string;
+    fretRange: (from: number, to: number) => string;
+    durationLabel: string;
+    durationCustom: string;
+    durationCustomHint: string;
+    durationSkipped: string;
+    autoChainOn: (totalTime: string) => string;
+    autoChainOff: string;
+    stage1Name: string;
+    stage2Name: (pairLabel: string) => string;
+    stage3Name: (fingerShort: string) => string;
+    stage1Tip: (fingerFull: string) => string;
+    stage2Tip: (anchorsText: string, pairLabel: string) => string;
+    stage3Tip: (anchorsText: string, fingerFull: string) => string;
+    permutationLabel: string;
+    scissorPairLabel: string;
+    thumbPivot: string;
+    stringFretNote: (stringLabel: string, fret: number, noteLabel: string) => string;
+    stepPrefix: string;
+    pickHintOn: string;
+    pickHintOff: string;
+    pickDown: string;
+    pickUp: string;
+    completedBanner: (totalTime: string) => string;
+    playBtn: string;
+    pauseBtn: string;
+    resumeBtn: string;
+    restartBtn: string;
+    prevStepTitle: string;
+    nextStepTitle: string;
+    resetTitle: string;
+    extend30sTitle: string;
+    bpmLabel: string;
+    bpmSlow: string;
+    bpmNormal: string;
+    bpmFast: string;
+    bpmAria: string;
+    guitarOn: string;
+    guitarOff: string;
+    metroOn: string;
+    metroOff: string;
+    tabTitle: (steps: number) => string;
+    tabAria: string;
+    clickNodeHint: string;
+    svgAria: string;
+  };
 }
 
 export const UI_MESSAGES: Record<Locale, UiMessages> = {
   'zh-CN': {
-    docTitle: 'Guitar Studio · 和声转换、节奏律动与 CAGED 音阶实验室',
-    footer: 'Guitar Studio · 和声转换 · 节奏律动 · CAGED 音阶实验室',
+    docTitle: 'Guitar Studio · 和声转换、节奏律动、左手爬格与 CAGED 音阶实验室',
+    footer: 'Guitar Studio · 和声转换 · 节奏律动 · 左手爬格 · CAGED 音阶实验室',
     header: {
-      brandSubtitle: '和声转换 · 节奏律动 · CAGED 音阶实验室',
+      brandSubtitle: '和声 · 律动 · 爬格 · CAGED 实验室',
       navAria: '主工作区导航',
       tabs: {
         progression: { label: '调式和声', shortLabel: '和声' },
         pair: { label: '和弦转换', shortLabel: '转换' },
         'rhythm-lab': { label: '节奏律动', shortLabel: '律动' },
+        spider: { label: '左手爬格', shortLabel: '爬格' },
         scales: { label: 'CAGED 音阶', shortLabel: '音阶' },
       },
       capoBadge: (fret) => `CAPO ${fret}品`,
@@ -748,18 +806,80 @@ export const UI_MESSAGES: Record<Locale, UiMessages> = {
       minorCenterLabel: '关系小调重心：',
       handStrengthLabel: '手型优势：',
     },
+    spider: {
+      title: '轻搭版保留指 · 左手蜘蛛爬跟练',
+      subtitle: (fingerName, totalTime) =>
+        `当前强化目标：${fingerName} · 定制三阶段连播（共 ${totalTime}）`,
+      legendSolid: '实按发声',
+      legendLightTouch: '泄力轻搭',
+      legendCrossString: '单指跨弦',
+      legendThumbCenter: '拇指居中',
+      legendLiftLow: '抬指 ≤ 1cm',
+      targetFingerLabel: '强化手指：',
+      fingerShort: { 1: '食指', 2: '中指', 3: '无名指', 4: '小指' },
+      fingerFull: { 1: '1 指（食指）', 2: '2 指（中指）', 3: '3 指（无名指）', 4: '4 指（小指）' },
+      fretPositionLabel: '把位：',
+      fretRange: (from, to) => `${from}–${to} 品`,
+      durationLabel: '练习时长：',
+      durationCustom: '自定义',
+      durationCustomHint: '自定义各阶段时长（可设为跳过，单步 ±15 秒或 ±1 分钟）',
+      durationSkipped: '跳过',
+      autoChainOn: (totalTime) => `连播 ${totalTime}`,
+      autoChainOff: '单阶段循环',
+      stage1Name: '① 四指虚留',
+      stage2Name: (pairLabel) => `② ${pairLabel} 剪刀`,
+      stage3Name: (fingerShort) => `③ ${fingerShort}单爬`,
+      stage1Tip: (fingerFull) =>
+        `每步仅移动 1 根手指，其余 3 指泄力轻搭原弦不压死；重点盯住 ${fingerFull} 垂直落弦与放松。`,
+      stage2Tip: (anchorsText, pairLabel) =>
+        `${anchorsText} 指轻搭 3 弦作稳定锚点，仅 ${pairLabel} 指做上下剪刀式交替跨弦，打破肌腱联动。`,
+      stage3Tip: (anchorsText, fingerFull) =>
+        `${anchorsText} 指全部轻搭 3 弦保持放松不动，专注训练 ${fingerFull} 跨 1–6 弦独立发力。`,
+      permutationLabel: '指序：',
+      scissorPairLabel: '剪刀组：',
+      thumbPivot: '拇指支点',
+      stringFretNote: (stringLabel, fret, noteLabel) => `${stringLabel}弦 · ${fret}品 · ${noteLabel}`,
+      stepPrefix: '步进：',
+      pickHintOn: '交替拨弦：开',
+      pickHintOff: '交替拨弦：关',
+      pickDown: '下拨',
+      pickUp: '上拨',
+      completedBanner: (totalTime) => `本轮 ${totalTime} 蜘蛛爬跟练完成！点击「再来一轮」或切换把位继续巩固`,
+      playBtn: '开始播放',
+      pauseBtn: '暂停播放',
+      resumeBtn: '继续播放',
+      restartBtn: '再来一轮',
+      prevStepTitle: '上一步 (←)',
+      nextStepTitle: '下一步 (→)',
+      resetTitle: '重置进度与计时',
+      extend30sTitle: '为当前阶段加时 30 秒',
+      bpmLabel: '速度 (BPM)',
+      bpmSlow: '50 慢速拆解',
+      bpmNormal: '60 常规跟练',
+      bpmFast: '90 流畅提速',
+      bpmAria: '蜘蛛爬速度 BPM',
+      guitarOn: '吉他音：开',
+      guitarOff: '吉他音：关',
+      metroOn: '节拍器：开',
+      metroOff: '节拍器：关',
+      tabTitle: (steps) => `同步蜘蛛爬六线谱 · 共 ${steps} 步`,
+      tabAria: '同步蜘蛛爬六线谱',
+      clickNodeHint: '点击指板圆点或下方六线谱可单步试听 · 空格播放/暂停',
+      svgAria: '轻搭版保留指交互式蜘蛛爬指板',
+    },
   },
 
   'zh-TW': {
-    docTitle: 'Guitar Studio · 和聲轉換、節奏律動與 CAGED 音階實驗室',
-    footer: 'Guitar Studio · 和聲轉換 · 節奏律動 · CAGED 音階實驗室',
+    docTitle: 'Guitar Studio · 和聲轉換、節奏律動、左手爬格與 CAGED 音階實驗室',
+    footer: 'Guitar Studio · 和聲轉換 · 節奏律動 · 左手爬格 · CAGED 音階實驗室',
     header: {
-      brandSubtitle: '和聲轉換 · 節奏律動 · CAGED 音階實驗室',
+      brandSubtitle: '和聲 · 律動 · 爬格 · CAGED 實驗室',
       navAria: '主工作區導覽',
       tabs: {
         progression: { label: '調式和聲', shortLabel: '和聲' },
         pair: { label: '和弦轉換', shortLabel: '轉換' },
         'rhythm-lab': { label: '節奏律動', shortLabel: '律動' },
+        spider: { label: '左手爬格', shortLabel: '爬格' },
         scales: { label: 'CAGED 音階', shortLabel: '音階' },
       },
       capoBadge: (fret) => `CAPO ${fret}格`,
@@ -1128,18 +1248,80 @@ export const UI_MESSAGES: Record<Locale, UiMessages> = {
       minorCenterLabel: '關係小調重心：',
       handStrengthLabel: '手型優勢：',
     },
+    spider: {
+      title: '輕搭版保留指 · 左手蜘蛛爬跟練',
+      subtitle: (fingerName, totalTime) =>
+        `目前強化目標：${fingerName} · 客製三階段連播（共 ${totalTime}）`,
+      legendSolid: '實按發聲',
+      legendLightTouch: '洩力輕搭',
+      legendCrossString: '單指跨弦',
+      legendThumbCenter: '拇指居中',
+      legendLiftLow: '抬指 ≤ 1cm',
+      targetFingerLabel: '強化手指：',
+      fingerShort: { 1: '食指', 2: '中指', 3: '無名指', 4: '小指' },
+      fingerFull: { 1: '1 指（食指）', 2: '2 指（中指）', 3: '3 指（無名指）', 4: '4 指（小指）' },
+      fretPositionLabel: '把位：',
+      fretRange: (from, to) => `${from}–${to} 格`,
+      durationLabel: '練習時長：',
+      durationCustom: '自訂',
+      durationCustomHint: '自訂各階段時長（可設為略過，單步 ±15 秒或 ±1 分鐘）',
+      durationSkipped: '略過',
+      autoChainOn: (totalTime) => `連播 ${totalTime}`,
+      autoChainOff: '單階段循環',
+      stage1Name: '① 四指虛留',
+      stage2Name: (pairLabel) => `② ${pairLabel} 剪刀`,
+      stage3Name: (fingerShort) => `③ ${fingerShort}單爬`,
+      stage1Tip: (fingerFull) =>
+        `每步僅移動 1 根手指，其餘 3 指洩力輕搭原弦不壓死；重點觀察 ${fingerFull} 垂直落弦與放鬆。`,
+      stage2Tip: (anchorsText, pairLabel) =>
+        `${anchorsText} 指輕搭 3 弦作穩定錨點，僅 ${pairLabel} 指做上下剪刀式交替跨弦，打破肌腱連動。`,
+      stage3Tip: (anchorsText, fingerFull) =>
+        `${anchorsText} 指全部輕搭 3 弦保持放鬆不動，專注訓練 ${fingerFull} 跨 1–6 弦獨立發力。`,
+      permutationLabel: '指序：',
+      scissorPairLabel: '剪刀組：',
+      thumbPivot: '拇指支點',
+      stringFretNote: (stringLabel, fret, noteLabel) => `${stringLabel}弦 · ${fret}格 · ${noteLabel}`,
+      stepPrefix: '步進：',
+      pickHintOn: '交替撥弦：開',
+      pickHintOff: '交替撥弦：關',
+      pickDown: '下撥',
+      pickUp: '上撥',
+      completedBanner: (totalTime) => `本輪 ${totalTime} 蜘蛛爬跟練完成！點擊「再來一輪」或切換把位繼續鞏固`,
+      playBtn: '開始播放',
+      pauseBtn: '暫停播放',
+      resumeBtn: '繼續播放',
+      restartBtn: '再來一輪',
+      prevStepTitle: '上一步 (←)',
+      nextStepTitle: '下一步 (→)',
+      resetTitle: '重設進度與計時',
+      extend30sTitle: '為目前階段加時 30 秒',
+      bpmLabel: '速度 (BPM)',
+      bpmSlow: '50 慢速拆解',
+      bpmNormal: '60 常規跟練',
+      bpmFast: '90 流暢提速',
+      bpmAria: '蜘蛛爬速度 BPM',
+      guitarOn: '吉他音：開',
+      guitarOff: '吉他音：關',
+      metroOn: '節拍器：開',
+      metroOff: '節拍器：關',
+      tabTitle: (steps) => `同步蜘蛛爬六線譜 · 共 ${steps} 步`,
+      tabAria: '同步蜘蛛爬六線譜',
+      clickNodeHint: '點擊指板圓點或下方六線譜可單步試聽 · 空白鍵播放/暫停',
+      svgAria: '輕搭版保留指互動式蜘蛛爬指板',
+    },
   },
 
   en: {
-    docTitle: 'Guitar Studio · Harmony, Transitions, Rhythm Lab & CAGED',
-    footer: 'Guitar Studio · Harmony · Transitions · Rhythm Lab · CAGED',
+    docTitle: 'Guitar Studio · Harmony, Transitions, Rhythm, Spider Gym & CAGED',
+    footer: 'Guitar Studio · Harmony · Transitions · Rhythm Lab · Spider Gym · CAGED',
     header: {
-      brandSubtitle: 'Harmony · Transitions · Rhythm Lab · CAGED',
+      brandSubtitle: 'Harmony · Rhythm · Spider · CAGED',
       navAria: 'Main workspace navigation',
       tabs: {
         progression: { label: 'Diatonic Harmony', shortLabel: 'Harmony' },
         pair: { label: 'Chord Transitions', shortLabel: 'Transitions' },
         'rhythm-lab': { label: 'Rhythm & Groove', shortLabel: 'Groove' },
+        spider: { label: 'Spider Gym', shortLabel: 'Spider' },
         scales: { label: 'CAGED Scales', shortLabel: 'Scales' },
       },
       capoBadge: (fret) => `CAPO ${fret}`,
@@ -1510,18 +1692,80 @@ export const UI_MESSAGES: Record<Locale, UiMessages> = {
       minorCenterLabel: 'Relative Minor Center: ',
       handStrengthLabel: 'Ergonomic Edge: ',
     },
+    spider: {
+      title: 'Light-Touch Anchor · Spider Walk Gym',
+      subtitle: (fingerName, totalTime) =>
+        `Focus Target: ${fingerName} · 3-Stage Guided Routine (${totalTime} total)`,
+      legendSolid: 'Active Press',
+      legendLightTouch: 'Light-Touch Rest',
+      legendCrossString: 'Single-Finger Cross',
+      legendThumbCenter: 'Thumb Centered',
+      legendLiftLow: 'Lift ≤ 1 cm',
+      targetFingerLabel: 'Focus Finger:',
+      fingerShort: { 1: 'Index', 2: 'Middle', 3: 'Ring', 4: 'Pinky' },
+      fingerFull: { 1: 'Finger 1 (Index)', 2: 'Finger 2 (Middle)', 3: 'Finger 3 (Ring)', 4: 'Finger 4 (Pinky)' },
+      fretPositionLabel: 'Position:',
+      fretRange: (from, to) => `Frets ${from}–${to}`,
+      durationLabel: 'Duration:',
+      durationCustom: 'Custom',
+      durationCustomHint: 'Customize each stage duration (set 0 to skip, ±15s or ±1m)',
+      durationSkipped: 'Skip',
+      autoChainOn: (totalTime) => `Auto-Chain ${totalTime}`,
+      autoChainOff: 'Loop Stage',
+      stage1Name: '① 4-Finger Anchor',
+      stage2Name: (pairLabel) => `② ${pairLabel} Scissor`,
+      stage3Name: (fingerShort) => `③ ${fingerShort} Solo`,
+      stage1Tip: (fingerFull) =>
+        `Move strictly ONE finger per beat while the other 3 rest lightly without pressing down; focus on keeping ${fingerFull} relaxed and close to the strings.`,
+      stage2Tip: (anchorsText, pairLabel) =>
+        `Rest fingers ${anchorsText} lightly on the 3rd string as relaxed anchors while fingers ${pairLabel} alternate in crossing scissor motions.`,
+      stage3Tip: (anchorsText, fingerFull) =>
+        `Keep fingers ${anchorsText} lightly resting on the 3rd string without tension; isolate ${fingerFull} cleanly across strings 1–6.`,
+      permutationLabel: 'Order:',
+      scissorPairLabel: 'Scissor Pair:',
+      thumbPivot: 'Thumb Pivot',
+      stringFretNote: (stringLabel, fret, noteLabel) => `${stringLabel} · F${fret} · ${noteLabel}`,
+      stepPrefix: 'Step: ',
+      pickHintOn: 'Alt Pick: On',
+      pickHintOff: 'Alt Pick: Off',
+      pickDown: 'Down',
+      pickUp: 'Up',
+      completedBanner: (totalTime) => `Completed ${totalTime} spider gym session! Click Restart or shift fret position to continue.`,
+      playBtn: 'Play',
+      pauseBtn: 'Pause',
+      resumeBtn: 'Resume',
+      restartBtn: 'Restart',
+      prevStepTitle: 'Previous Step (←)',
+      nextStepTitle: 'Next Step (→)',
+      resetTitle: 'Reset Progress & Timer',
+      extend30sTitle: 'Add 30s to Current Stage',
+      bpmLabel: 'Tempo (BPM)',
+      bpmSlow: '50 Slow',
+      bpmNormal: '60 Steady',
+      bpmFast: '90 Fluent',
+      bpmAria: 'Spider walk tempo BPM',
+      guitarOn: 'Guitar: On',
+      guitarOff: 'Guitar: Off',
+      metroOn: 'Click: On',
+      metroOff: 'Click: Off',
+      tabTitle: (steps) => `Synchronized Spider TAB · ${steps} Steps`,
+      tabAria: 'Synchronized Spider Walk TAB',
+      clickNodeHint: 'Click fretboard dots or TAB steps to audition · Space to Play/Pause',
+      svgAria: 'Interactive light-touch anchor spider walk fretboard',
+    },
   },
 
   ja: {
-    docTitle: 'Guitar Studio · 和声・コード移行・リズムラボ・CAGED 音階',
-    footer: 'Guitar Studio · 和声・コード移行・リズムラボ・CAGED 音階',
+    docTitle: 'Guitar Studio · 和声・コード移行・リズム・運指トレ・CAGED 音階',
+    footer: 'Guitar Studio · 和声・コード移行・リズムラボ・運指トレ・CAGED 音階',
     header: {
-      brandSubtitle: '和声・コード移行・リズムラボ・CAGED 音階',
+      brandSubtitle: '和声 · リズム · 運指 · CAGED',
       navAria: 'メインワークスペースナビゲーション',
       tabs: {
         progression: { label: 'ダイアトニック和声', shortLabel: '和声' },
         pair: { label: 'コード移行', shortLabel: '移行' },
         'rhythm-lab': { label: 'リズム＆グルーヴ', shortLabel: 'リズム' },
+        spider: { label: '運指トレ', shortLabel: '運指' },
         scales: { label: 'CAGED スケール', shortLabel: '音階' },
       },
       capoBadge: (fret) => `CAPO ${fret}F`,
@@ -1891,18 +2135,80 @@ export const UI_MESSAGES: Record<Locale, UiMessages> = {
       minorCenterLabel: '平行短調の中心：',
       handStrengthLabel: 'フォームの強み：',
     },
+    spider: {
+      title: '軽タッチ保留指 · スパイダー運指トレ',
+      subtitle: (fingerName, totalTime) =>
+        `重点強化：${fingerName} · 3段階ガイド連動（計 ${totalTime}）`,
+      legendSolid: 'しっかり押弦',
+      legendLightTouch: '脱力・軽タッチ',
+      legendCrossString: '単指クロッシング',
+      legendThumbCenter: '親指センター',
+      legendLiftLow: '指上げ ≤ 1cm',
+      targetFingerLabel: '強化指：',
+      fingerShort: { 1: '人差し指', 2: '中指', 3: '薬指', 4: '小指' },
+      fingerFull: { 1: '1指（人差し指）', 2: '2指（中指）', 3: '3指（薬指）', 4: '4指（小指）' },
+      fretPositionLabel: 'ポジション：',
+      fretRange: (from, to) => `${from}–${to}F`,
+      durationLabel: '練習時間：',
+      durationCustom: 'カスタム',
+      durationCustomHint: '各ステージ時間を調整（0でスキップ、±15秒 / ±1分）',
+      durationSkipped: 'スキップ',
+      autoChainOn: (totalTime) => `連続 ${totalTime}`,
+      autoChainOff: '単体ループ',
+      stage1Name: '① 4指脱力保留',
+      stage2Name: (pairLabel) => `② ${pairLabel} シザー`,
+      stage3Name: (fingerShort) => `③ ${fingerShort}単独`,
+      stage1Tip: (fingerFull) =>
+        `1拍ごとに1本だけ動かし、他の3本は力を抜いて弦に軽く添えます。${fingerFull}の独立した着地を意識しましょう。`,
+      stage2Tip: (anchorsText, pairLabel) =>
+        `${anchorsText}指を3弦に軽く添えて固定し、${pairLabel}指だけでハサミのように弦を交差移動します。`,
+      stage3Tip: (anchorsText, fingerFull) =>
+        `${anchorsText}指をすべて3弦に脱力して置き、${fingerFull}だけで1〜6弦を独立して往復します。`,
+      permutationLabel: '運指順：',
+      scissorPairLabel: 'シザー組：',
+      thumbPivot: '親指支点',
+      stringFretNote: (stringLabel, fret, noteLabel) => `${stringLabel}弦 · ${fret}F · ${noteLabel}`,
+      stepPrefix: 'ステップ：',
+      pickHintOn: 'オルタネイト：オン',
+      pickHintOff: 'オルタネイト：オフ',
+      pickDown: 'ダウン',
+      pickUp: 'アップ',
+      completedBanner: (totalTime) => `${totalTime} のスパイダー運指トレーニング完了！「もう1周」または別ポジションへ進みましょう`,
+      playBtn: '再生開始',
+      pauseBtn: '一時停止',
+      resumeBtn: '再開',
+      restartBtn: 'もう1周',
+      prevStepTitle: '前のステップ (←)',
+      nextStepTitle: '次のステップ (→)',
+      resetTitle: '進捗とタイマーをリセット',
+      extend30sTitle: '現在のステージを30秒延長',
+      bpmLabel: 'テンポ (BPM)',
+      bpmSlow: '50 ゆっくり',
+      bpmNormal: '60 標準',
+      bpmFast: '90 スピード',
+      bpmAria: 'スパイダー運指テンポ BPM',
+      guitarOn: 'ギター音：オン',
+      guitarOff: 'ギター音：オフ',
+      metroOn: 'クリック：オン',
+      metroOff: 'クリック：オフ',
+      tabTitle: (steps) => `同期スパイダー TAB · 全 ${steps} ステップ`,
+      tabAria: '同期スパイダー運指 TAB',
+      clickNodeHint: '指板ドット・TAB クリックで単音確認 · Space で再生/停止',
+      svgAria: '軽タッチ保留指インタラクティブ指板',
+    },
   },
 
   ko: {
-    docTitle: 'Guitar Studio · 화성 · 코드 전환 · 리듬 랩 · CAGED 스케일',
-    footer: 'Guitar Studio · 화성 · 코드 전환 · 리듬 랩 · CAGED 스케일',
+    docTitle: 'Guitar Studio · 화성 · 코드 전환 · 리듬 · 핑거 짐 · CAGED 스케일',
+    footer: 'Guitar Studio · 화성 · 코드 전환 · 리듬 랩 · 핑거 짐 · CAGED 스케일',
     header: {
-      brandSubtitle: '화성 · 코드 전환 · 리듬 랩 · CAGED 스케일',
+      brandSubtitle: '화성 · 리듬 · 운지 · CAGED',
       navAria: '메인 워크스페이스 탐색',
       tabs: {
         progression: { label: '다이어토닉 화성', shortLabel: '화성' },
         pair: { label: '코드 전환', shortLabel: '전환' },
         'rhythm-lab': { label: '리듬 & 그루브', shortLabel: '리듬' },
+        spider: { label: '핑거 짐', shortLabel: '운지' },
         scales: { label: 'CAGED 스케일', shortLabel: '스케일' },
       },
       capoBadge: (fret) => `CAPO ${fret}프렛`,
@@ -2271,6 +2577,67 @@ export const UI_MESSAGES: Record<Locale, UiMessages> = {
       rootAnchorsLabel: '으뜸음 앵커: ',
       minorCenterLabel: '나란한 단조 중심: ',
       handStrengthLabel: '폼의 강점: ',
+    },
+    spider: {
+      title: '라이트 터치 앵커 · 스파이더 운지 트레이너',
+      subtitle: (fingerName, totalTime) =>
+        `집중 강화: ${fingerName} · 3단계 연속 루틴 (총 ${totalTime})`,
+      legendSolid: '확실히 누름',
+      legendLightTouch: '힘 빼고 가볍게 댐',
+      legendCrossString: '단일 손가락 이동',
+      legendThumbCenter: '엄지 중앙 지지',
+      legendLiftLow: '손가락 들기 ≤ 1cm',
+      targetFingerLabel: '강화 손가락:',
+      fingerShort: { 1: '검지', 2: '중지', 3: '약지', 4: '새끼' },
+      fingerFull: { 1: '1번(검지)', 2: '2번(중지)', 3: '3번(약지)', 4: '4번(새끼손가락)' },
+      fretPositionLabel: '포지션:',
+      fretRange: (from, to) => `${from}–${to}프렛`,
+      durationLabel: '연습 시간:',
+      durationCustom: '사용자 지정',
+      durationCustomHint: '단계별 시간 설정 (0은 건너뛰기, ±15초 / ±1분)',
+      durationSkipped: '건너뜀',
+      autoChainOn: (totalTime) => `연속 ${totalTime}`,
+      autoChainOff: '현재 단계 반복',
+      stage1Name: '① 4손가락 앵커',
+      stage2Name: (pairLabel) => `② ${pairLabel} 가위`,
+      stage3Name: (fingerShort) => `③ ${fingerShort} 단독`,
+      stage1Tip: (fingerFull) =>
+        `박자마다 정확히 1개 손가락만 이동하고 나머지 3개는 힘을 빼고 줄에 가볍게 댑니다. ${fingerFull}의 수직 착지에 집중하세요.`,
+      stage2Tip: (anchorsText, pairLabel) =>
+        `${anchorsText}번 손가락을 3번 줄에 가볍게 고정하고 ${pairLabel}번 손가락만 교차 이동하여 힘줄 연동을 풀어줍니다.`,
+      stage3Tip: (anchorsText, fingerFull) =>
+        `${anchorsText}번 손가락을 모두 3번 줄에 편안히 올려두고 ${fingerFull}만으로 1–6번 줄을 독립적으로 왕복합니다.`,
+      permutationLabel: '순서:',
+      scissorPairLabel: '가위 조합:',
+      thumbPivot: '엄지 지지점',
+      stringFretNote: (stringLabel, fret, noteLabel) => `${stringLabel}줄 · ${fret}F · ${noteLabel}`,
+      stepPrefix: '스텝: ',
+      pickHintOn: '얼터네이트: 켜짐',
+      pickHintOff: '얼터네이트: 꺼짐',
+      pickDown: '다운',
+      pickUp: '업',
+      completedBanner: (totalTime) => `${totalTime} 스파이더 운지 루틴 완료! 다시 시작하거나 다른 포지션으로 이어가세요.`,
+      playBtn: '재생 시작',
+      pauseBtn: '일시정지',
+      resumeBtn: '계속',
+      restartBtn: '다시 시작',
+      prevStepTitle: '이전 스텝 (←)',
+      nextStepTitle: '다음 스텝 (→)',
+      resetTitle: '진행 및 타이머 초기화',
+      extend30sTitle: '현재 단계 30초 연장',
+      bpmLabel: '템포 (BPM)',
+      bpmSlow: '50 천천히',
+      bpmNormal: '60 표준',
+      bpmFast: '90 빠르게',
+      bpmAria: '스파이더 운지 속도 BPM',
+      guitarOn: '기타음: 켜짐',
+      guitarOff: '기타음: 꺼짐',
+      metroOn: '메트로놈: 켜짐',
+      metroOff: '메트로놈: 꺼짐',
+      tabTitle: (steps) => `동기화 스파이더 TAB · 총 ${steps}스텝`,
+      tabAria: '동기화 스파이더 TAB',
+      clickNodeHint: '지판 점 또는 TAB 클릭으로 단음 확인 · Space 재생/일시정지',
+      svgAria: '라이트 터치 앵커 스파이더 인터랙티브 지판',
     },
   },
 };

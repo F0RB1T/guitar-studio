@@ -12,17 +12,18 @@
 
 ## 中文
 
-**Guitar Studio** 是一站式网页版吉他交互式可视化练习工作台，集**调式和声编排**、**和弦转换运动学**、**右手节奏律动与 A/B 对比实验室**以及**五大 CAGED 指型音阶实验室**于一体。所有音色均通过浏览器原生 Web Audio API 实时合成，零外部音频依赖，开箱即用。
+**Guitar Studio** 是一站式网页版吉他交互式可视化练习工作台，集**调式和声编排**、**和弦转换运动学**、**右手节奏律动与 A/B 对比实验室**、**轻搭版保留指左手蜘蛛爬跟练**以及**五大 CAGED 指型音阶实验室**于一体。所有音色均通过浏览器原生 Web Audio API 实时合成，零外部音频依赖，开箱即用。
 
 - **在线体验**：https://guitar.f0rb1t.com
 
-### 四大工作区一览
+### 五大工作区一览
 
 | 工作区 | 核心定位 | 关键能力 |
 | :--- | :--- | :--- |
 | **调式和声** | 顺阶和声编排与变调夹换调 | 9 大常用调式矩阵、24 套经典走向模板、环形 DP 最优指法、24 大小调智能 Capo 推荐、整段连贯演示与歌单收藏 |
 | **和弦转换** | 双和弦运动学轨迹精析 | 65 个和弦 / 106 种指型、高精度动态 SVG 指板、锚点 / 滑轨 / 跨弦 / 横按可视化、0.5x 慢镜与逐指动作拆解 |
 | **节奏律动** | 右手扫弦与分解交互实验室 | 单轨练习手选 16 种节奏型、A/B 对比 12 组内置课题、6 弦实时扫拨动画、可编辑六线谱（TAB）、双向联动和声走向与和弦转换 |
+| **左手爬格** | 轻搭版保留指独立性跟练 | 4 指自定义强化目标（默认小指）、三阶段渐进式连播（四指虚留 / 双指剪刀 / 目标指单爬）、自定义各阶段时长、5 档把位（含 1–4 品琴枕）、指序变体与同步可点击 TAB |
 | **CAGED 音阶** | 五大指型移调与系统化训练 | Mi / Sol / La / Si-Do / Re 五大指型 × 12 大调、自然大调 / 五声 / 布鲁斯、三度模进滚指预警、盲找抽题、垫音 Pad 与多档位练琴倒计时 |
 
 ### 核心功能详解
@@ -42,6 +43,9 @@
   - **单轨练习 & A/B 对比双模式**：单轨模式支持按「全部 / 扫弦 / 分解 / 自定义」手动点选 16 种内置节奏型（8 种扫弦 + 8 种分解，含十六分音符前八后十六、第 2 拍前附点、切音律动、强拍抓弦、3/4 华尔兹与 6/8 蓝调分解）及自定义节奏；对比模式保留 12 组精选课题（扫弦 5 组、分解 5 组、分解⇄扫弦主副歌衔接 2 组），支持仅播 A / 仅播 B / A-B 自动交替、红框差异标注与轨道互换。
   - **实时 6 弦舞台与可编辑六线谱（TAB）**：主题适配的 Canvas 6 弦舞台实时呈现拨片上下挥动、虚挥（空扫）提示、指弹 `P / i / m / a` 拨弦定位与琴弦震动反馈；下方同步渲染标准六线谱（`↑` 下扫 / `↓` 上扫 / `×` 切音）与步进网格，支持点按单步试听、空格播放/暂停，以及切换「手动编辑」模式自由修改扫弦动作、重音、多弦抓弦、拍号网格（`4/4·16` / `4/4·8` / `3/4·6` / `6/8·6`）并持久化保存至 `localStorage`。
   - **精细化练习工具与跨模块双向联动**：支持单拍切片循环（循环第 1–4 拍）、分层弦区 / 全弦均扫切换、节拍器与细分滴答、实时高亮的可点击节奏口诀，并支持在**「自定/歌单」**、**「调内走向」**与**「和弦转换」**之间一键切换——完整联动调式和声页中的临时自定义走向（不限常规长度，播放自动滚动跟随）、练习歌单以及和弦转换页的双和弦精确指型，同时联动全局 Capo 移调。
+- **轻搭版保留指左手蜘蛛爬跟练（Spider Gym）**
+  - **自定义强化手指 & 三阶段渐进连播**：默认聚焦左手小指（4 指），同时支持一键切换任意目标指（1 食指 / 2 中指 / 3 无名指 / 4 小指）；三阶段自动联动适配为「① 四指虚留（随目标指自动切换 4 套专属领衔/跨指/返程指序）→ ② 耦合双指剪刀（`1-2` / `2-3` / `3-4`）→ ③ 目标指全弦单爬」，严格保持每步仅移动 1 根手指、其余手指泄力轻搭。
+  - **双主题动态指板、同步 TAB 与自定义练习时长**：暖枫木/玫瑰木双主题指板实时呈现声呐发声环、琴弦震动、单指跨弦贝塞尔轨迹与拇指支点，支持 `1–4`（含琴枕）至 `9–12` 五档把位与右手交替拨弦提示；内置 `1.5m / 3m / 5m / 6m` 快捷时长、各阶段独立 `±15s / ±1m` 自定义（支持跳过单阶段）、练习中 `+30s` 加时与 Web Audio 高精度 Lookahead 节拍调度。
 - **五大 CAGED 指型音阶实验室**
   - 覆盖 Mi / Sol / La / Si-Do / Re 五大指型与 12 大调实时移调（同步标示关系自然小调），支持自然大调（7 音）/ 五声音阶（5 音）/ 布鲁斯（+b3/b5）切换、单指型特写与 0–15 品全景视图、CAGED 和弦轮廓虚线圈与 1·3·5 三和弦内音高亮。
   - 内置 4 大日常训练模块（基础音阶上下行、三度模进与同品滚指预警、全指板移调盲找抽题、环境垫音 Pad 与五声乐句示范）、实时交替拨弦大屏与四阶段练琴倒计时（支持 `10 / 15 / 20 / 30` 分钟预设、各阶段自定义时长、自动推进与 `+1 分钟` 延时并持久化保存）。
@@ -79,17 +83,18 @@ npm run preview    # 本地预览构建产物
 
 ## English
 
-**Guitar Studio** is an all-in-one interactive web studio for guitar practice and fretboard visualization, uniting **Diatonic Harmony Arranging**, **Chord Transition Kinematics**, a **Right-Hand Rhythm & A/B Comparison Lab**, and a **CAGED Five-Shape Scale Lab**. All guitar tones, percussive mutes, clicks, and ambient pads are synthesized in real time via the browser's native Web Audio API with zero external audio assets.
+**Guitar Studio** is an all-in-one interactive web studio for guitar practice and fretboard visualization, uniting **Diatonic Harmony Arranging**, **Chord Transition Kinematics**, a **Right-Hand Rhythm & A/B Comparison Lab**, a **Light-Touch Anchor Spider Walk Gym**, and a **CAGED Five-Shape Scale Lab**. All guitar tones, percussive mutes, clicks, and ambient pads are synthesized in real time via the browser's native Web Audio API with zero external audio assets.
 
 - **Live Demo**: https://guitar.f0rb1t.com
 
-### Four Workspaces at a Glance
+### Five Workspaces at a Glance
 
 | Workspace | Focus | Key Capabilities |
 | :--- | :--- | :--- |
 | **Diatonic Harmony** | Progression arranging & Capo transposition | 9 common guitar keys, 24 progression templates, cyclic DP voicing-chain solver, 24-key smart Capo transposer, full-sequence demo, saved playlists |
 | **Chord Transitions** | Two-chord transition kinematics | 65 chords / 106 voicings, interactive SVG fretboard, anchor / slide / jump / barre visualization, 0.5x slow motion, per-finger breakdown |
 | **Rhythm Lab** | Right-hand strumming & arpeggio lab | Single-pattern mode (16 built-in + custom patterns), A/B compare mode (12 curated studies), 6-string live pick/PIMA animation, editable TAB grid, two-way chord & pair sync |
+| **Spider Gym** | Light-touch anchor finger independence | Customizable focus finger (Pinky default), 3-stage auto-chained routine (4-finger anchor / scissor pair / solo crawl), customizable per-stage durations, 5 fret positions (including 1–4 nut), permutations & synced clickable TAB |
 | **CAGED Scales** | Five-shape transposition & daily drills | Mi / Sol / La / Si-Do / Re shapes × 12 keys, Major / Pentatonic / Blues, thirds with finger-roll alerts, blind quiz, ambient drone Pad, customizable 4-phase practice timer |
 
 ### Core Features
@@ -109,6 +114,9 @@ npm run preview    # 本地预览构建产物
   - **Single Pattern & A/B Compare Modes**: Practice any of 16 built-in patterns (8 strumming + 8 arpeggio, including 16th-note grooves, Beat-2 dotted-8th syncopation, muted chucks, thumb-pinch arpeggios, 3/4 waltz, and 6/8 blues) plus custom patterns filtered by All / Strum / Arpeggio / Custom, or switch to **A/B Compare** with 12 curated studies (5 strumming, 5 arpeggio, 2 pluck⇄strum transitions), Track A / Track B / A-B alternating playback, highlighted step diffs, and track swap/copy.
   - **Live 6-String Stage & Editable Standard TAB**: Theme-matched Canvas stage animates pick trajectories, ghost air-swings, fingerstyle `P / i / m / a` strikes, and string vibrations in sync with standard TAB arrows (`↑` down / `↓` up / `×` mute) and clickable step cells. Toggle **Edit Pattern** mode to customize strums, accents, multi-string pinches, and meters (`4/4·16`, `4/4·8`, `3/4·6`, `6/8·6`), and save custom rhythms persistently to `localStorage`.
   - **Focused Practice Tools & Two-Way Sync**: Beat-slice looping (loop any single beat), layered vs. full-sweep string-zone dynamics, metronome & subdivision ticks, clickable live vocalization mnemonics, Spacebar transport, and one-click switching across **Custom / Playlists**, **Diatonic Progressions**, and **Chord Transition Pairs**—preserving exact voicings from live custom progressions (with auto-scrolling playback), saved playlists, and the Chord Transitions tab alongside global Capo sync.
+- **Light-Touch Anchor Spider Walk Gym**
+  - **Customizable Focus Finger & 3-Stage Auto-Chained Routine**: Defaults to left-hand Pinky (Finger 4) strengthening while letting you target any finger (`1 / 2 / 3 / 4`). All three stages dynamically adapt—**① 4-Finger Light Anchor** (automatically switching to 4 finger-tailored lead/cross/return permutations per target finger), **② Coupled Scissor Drill** (`1-2`, `2-3`, `3-4`), and **③ Target-Finger Solo Crawl**—strictly preserving the one-finger-move-per-beat invariant.
+  - **Dual-Theme SVG Fretboard, Synced TAB & Custom Durations**: Warm maple / rosewood fretboard renders sonar hit pulses, string vibrations, curved single-finger motion trails, and a dynamic thumb-pivot anchor across 5 fret positions (`1–4` with nut through `9–12`), paired with alternate-picking hints, clickable auto-scrolling TAB, `1.5m / 3m / 5m / 6m` presets, per-stage `±15s / ±1m` custom durations (with skip & `+30s` live extension), and a drift-free Web Audio lookahead scheduler.
 - **Five CAGED Scale Shapes Studio**
   - Mi / Sol / La / Si-Do / Re shapes transposed live across all 12 keys (with relative natural minors), Major / Pentatonic / Blues modes, single-box and 0–15 fret panoramic views, CAGED chord-outline overlays, and 1·3·5 triad highlights.
   - 4 structured practice modules (scale runs, diatonic thirds with same-fret finger-roll warnings, blind transposition drills, ambient drone pad & pentatonic lick demos), an alternate-picking monitor, and a 4-phase practice timer (`10 / 15 / 20 / 30`-minute presets, custom per-phase durations, auto-advance, `+1 min` extension, and `localStorage` persistence).

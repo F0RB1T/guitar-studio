@@ -31,6 +31,7 @@ import { DynamicFretboard } from './components/DynamicFretboard';
 import { BreakdownPanel } from './components/BreakdownPanel';
 import { RhythmTrainer } from './components/RhythmTrainer';
 import { RhythmLab } from './components/RhythmLab';
+import { SpiderTrainer } from './components/SpiderTrainer';
 import { ScalesStudio } from './components/ScalesStudio';
 import { useI18n } from './i18n/context';
 
@@ -1018,6 +1019,9 @@ export function App() {
             initialQueueSelection={rhythmLabInitQueueSelection}
           />
         )}
+
+        {/* Left-Hand Light-Touch Spider Walk & Finger Independence Workspace */}
+        {activeTab === 'spider' && <SpiderTrainer isDark={resolvedDark} />}
 
         {/* CAGED 5-Shape Scales Workspace */}
         {activeTab === 'scales' && (

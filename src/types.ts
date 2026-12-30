@@ -1,4 +1,25 @@
-export type WorkspaceTab = 'progression' | 'pair' | 'rhythm-lab' | 'scales';
+export type WorkspaceTab = 'progression' | 'pair' | 'rhythm-lab' | 'spider' | 'scales';
+
+export type SpiderFinger = 1 | 2 | 3 | 4;
+export type SpiderStageIdx = 0 | 1 | 2;
+export type SpiderPermutationId =
+  | '1234'
+  | '1324'
+  | '1423'
+  | '2341'
+  | '2314'
+  | '2134'
+  | '2413'
+  | '1342'
+  | '3421'
+  | '3241'
+  | '3124'
+  | '1243'
+  | '4321'
+  | '4231'
+  | '4132';
+export type SpiderScissorPairId = '1-2' | '2-3' | '3-4';
+export type SpiderDurationPresetId = '1.5m' | '3m' | '5m' | '6m' | 'custom';
 
 export type AnnotationMode = 'finger' | 'note' | 'solfege' | 'interval';
 
