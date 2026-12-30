@@ -3,6 +3,8 @@ import {
   Check,
   Dices,
   Eye,
+  Mic,
+  MicOff,
   Minus,
   Music,
   Pause,
@@ -19,10 +21,12 @@ import {
 import type {
   AnnotationMode,
   CagedShapeId,
+  ProgressionSlot,
   ScaleNotePoint,
   ScalePracticeModule,
   ScaleType,
 } from '../types';
+import { CHORD_DB } from '../data/chords';
 import {
   buildPentatonicLickSequence,
   buildScaleRunSequence,
@@ -36,15 +40,20 @@ import {
   type PracticeSequenceStep,
 } from '../data/cagedScales';
 import {
+  getVoicingMidis,
+  mod12,
   OPEN_STRING_MIDI,
   pcToInterval,
   pcToNoteName,
   pcToSolfege,
   STRING_NAMES_STD,
   stringIdxToNumber,
+  transposeChordName,
 } from '../data/musicTheory';
 import { audioEngine } from '../engine/audioEngine';
+import { MicPitchMonitor } from '../engine/pitchDetector';
 import { AnnotationModeSwitch } from './AnnotationModeSwitch';
+import { ChordSymbol } from './ChordSymbol';
 import { useI18n } from '../i18n/context';
 
 interface ScalesStudioProps {
@@ -57,6 +66,69 @@ interface ScalesStudioProps {
   scaleType: ScaleType;
   onScaleTypeChange: (t: ScaleType) => void;
   isDark: boolean;
+  progressionSlots?: ProgressionSlot[];
+  capoFret?: number;
+  onPlaybackActivityChange?: (active: boolean, bpm: number) => void;
+}
+
+type BackingMode = 'drone' | 'progression';
+type BackingSource = 'synced' | 'pop' | 'jazz' | 'blues' | 'minor';
+
+interface BackingChordEntry {
+  name: string;
+  rootPc: number;
+  chordPcs: Set<number>;
+  midis: number[];
+}
+
+function buildPresetBackingChords(
+  majorRootPc: number,
+  source: Exclude<BackingSource, 'synced'>,
+  preferFlats: boolean
+): BackingChordEntry[] {
+  const mk = (semi: number, suffix: string, intervals: number[]): BackingChordEntry => {
+    const rootPc = mod12(majorRootPc + semi);
+    const baseMidi = 48 + rootPc; // C3..B3 guitar-friendly register
+    const midis = [baseMidi - 12, ...intervals.map((iv) => baseMidi + iv)];
+    return {
+      name: `${pcToNoteName(rootPc, preferFlats)}${suffix}`,
+      rootPc,
+      chordPcs: new Set(intervals.map((iv) => mod12(rootPc + iv))),
+      midis,
+    };
+  };
+
+  if (source === 'jazz') {
+    return [
+      mk(2, 'm7', [0, 3, 7, 10]),
+      mk(7, '7', [0, 4, 7, 10]),
+      mk(0, 'maj7', [0, 4, 7, 11]),
+      mk(9, 'm7', [0, 3, 7, 10]),
+    ];
+  }
+  if (source === 'blues') {
+    return [
+      mk(0, '7', [0, 4, 7, 10]),
+      mk(5, '7', [0, 4, 7, 10]),
+      mk(7, '7', [0, 4, 7, 10]),
+      mk(5, '7', [0, 4, 7, 10]),
+    ];
+  }
+  if (source === 'minor') {
+    return [
+      mk(9, 'm', [0, 3, 7]),
+      mk(5, '', [0, 4, 7]),
+      mk(0, '', [0, 4, 7]),
+      mk(7, '', [0, 4, 7]),
+    ];
+  }
+  // 'pop': I - V - vi - IV
+  return [
+    mk(0, '', [0, 4, 7]),
+    mk(7, '', [0, 4, 7]),
+    mk(9, 'm', [0, 3, 7]),
+    mk(5, '', [0, 4, 7]),
+  ];
 }
 
 const INLAY_FRETS = new Set([3, 5, 7, 9, 12, 15]);
@@ -140,9 +212,13 @@ export function ScalesStudio({
   scaleType,
   onScaleTypeChange,
   isDark,
+  progressionSlots = [],
+  capoFret = 0,
+  onPlaybackActivityChange,
 }: ScalesStudioProps) {
   const {
     t,
+    tx,
     formatScaleKeyLabel,
     getCagedShapeText,
     getPracticePhaseText,
@@ -169,6 +245,20 @@ export function ScalesStudio({
   const [isDemoPlaying, setIsDemoPlaying] = useState(false);
   const [metronomeOnly, setMetronomeOnly] = useState(false);
   const [droneOn, setDroneOn] = useState(false);
+
+  // Module 4: Live Harmony Backing Track × CAGED Chord-Tone Targeting
+  const [backingMode, setBackingMode] = useState<BackingMode>('progression');
+  const [backingSource, setBackingSource] = useState<BackingSource>('pop');
+  const [backingPlaying, setBackingPlaying] = useState(false);
+  const [backingChordIdx, setBackingChordIdx] = useState(0);
+  const [backingBeat, setBackingBeat] = useState(0);
+
+  // Interactive Mic Wait-for-Note mode (Scale / Thirds / Blind Quiz)
+  const [micListenOn, setMicListenOn] = useState(false);
+  const [micWaitStepIdx, setMicWaitStepIdx] = useState(0);
+  const [micMatchedFlash, setMicMatchedFlash] = useState(false);
+  const [micError, setMicError] = useState<string | null>(null);
+  const micMonitorRef = useRef<MicPitchMonitor | null>(null);
 
   // Active note display (from demo OR clicking on fretboard)
   const [activeStep, setActiveStep] = useState<PracticeSequenceStep | null>(null);
@@ -226,6 +316,44 @@ export function ScalesStudio({
     return buildScaleRunSequence(boxData.notes);
   }, [activeModule, boxData.notes]);
 
+  const backingChords: BackingChordEntry[] = useMemo(() => {
+    if (backingSource === 'synced' && progressionSlots.length > 0) {
+      const list: BackingChordEntry[] = [];
+      for (const slot of progressionSlots) {
+        const def = CHORD_DB[slot.chordId];
+        if (!def) continue;
+        const voicing = def.voicings[slot.voicingIdx] ?? def.voicings[0];
+        const midis = getVoicingMidis(voicing, capoFret).map((m) => m.midi);
+        const pcs = new Set(midis.map((m) => mod12(m)));
+        list.push({
+          name: capoFret > 0 ? transposeChordName(def, capoFret, keyInfo.preferFlats) : def.name,
+          rootPc: mod12(def.rootPc + capoFret),
+          chordPcs: pcs,
+          midis,
+        });
+      }
+      if (list.length > 0) return list;
+    }
+    const presetKey: Exclude<BackingSource, 'synced'> =
+      backingSource === 'synced' ? 'pop' : backingSource;
+    return buildPresetBackingChords(majorRootPc, presetKey, keyInfo.preferFlats);
+  }, [backingSource, progressionSlots, capoFret, majorRootPc, keyInfo.preferFlats]);
+
+  const activeBackingChord = backingPlaying
+    ? backingChords[backingChordIdx % backingChords.length] ?? null
+    : null;
+  const nextBackingChord = backingPlaying
+    ? backingChords[(backingChordIdx + 1) % backingChords.length] ?? null
+    : null;
+
+  useEffect(() => {
+    const anyActive = isDemoPlaying || backingPlaying || timerRunning;
+    onPlaybackActivityChange?.(anyActive, bpm);
+    return () => {
+      onPlaybackActivityChange?.(false, bpm);
+    };
+  }, [isDemoPlaying, backingPlaying, timerRunning, bpm, onPlaybackActivityChange]);
+
   const seqIdxRef = useRef(0);
   const seqRef = useRef(practiceSequence);
   seqRef.current = practiceSequence;
@@ -233,6 +361,7 @@ export function ScalesStudio({
   useEffect(() => {
     return () => {
       audioEngine.stopDronePad(true);
+      micMonitorRef.current?.stop();
     };
   }, []);
 
@@ -244,51 +373,222 @@ export function ScalesStudio({
     }
   }, [droneOn, majorRootPc]);
 
+  // Drift-free Web Audio Lookahead Scheduler for Scale/Thirds/Lick Demo
   useEffect(() => {
     if (!isDemoPlaying) {
       setActiveStep(null);
       return;
     }
 
-    const stepsPerBeat = subdivision === 'eighth' ? 2 : 1;
-    const stepMs = (60 / bpm / stepsPerBeat) * 1000;
-    seqIdxRef.current = 0;
+    const ctx = audioEngine.ensureReady();
+    if (!ctx) return;
 
-    const tick = () => {
-      const seq = seqRef.current;
-      if (seq.length === 0) return;
-      const idx = seqIdxRef.current % seq.length;
-      const step = seq[idx];
-      setActiveStep(step);
-      audioEngine.playMidiNote(step.note.midi, {
-        gain: idx % stepsPerBeat === 0 ? 0.42 : 0.34,
-        bright: step.pickDir === 'U',
-      });
-      if (idx % stepsPerBeat === 0) {
-        audioEngine.playClick(idx % (stepsPerBeat * 4) === 0);
+    const stepsPerBeat = subdivision === 'eighth' ? 2 : 1;
+    const stepSec = 60 / bpm / stepsPerBeat;
+    seqIdxRef.current = 0;
+    let nextTime = ctx.currentTime + 0.04;
+    const uiTimers = new Set<number>();
+
+    const tickLookahead = () => {
+      const now = ctx.currentTime;
+      while (nextTime < now + 0.11) {
+        const seq = seqRef.current;
+        if (seq.length === 0) break;
+        const idx = seqIdxRef.current % seq.length;
+        const step = seq[idx];
+
+        audioEngine.playMidiNote(step.note.midi, {
+          startAt: nextTime,
+          gain: idx % stepsPerBeat === 0 ? 0.42 : 0.34,
+          bright: step.pickDir === 'U',
+          stringIdx: step.note.stringIdx,
+        });
+        if (idx % stepsPerBeat === 0) {
+          audioEngine.playClick(idx % (stepsPerBeat * 4) === 0, nextTime);
+        }
+
+        const delayMs = Math.max(0, (nextTime - now) * 1000);
+        const tid = window.setTimeout(() => {
+          uiTimers.delete(tid);
+          setActiveStep(step);
+        }, delayMs);
+        uiTimers.add(tid);
+
+        seqIdxRef.current = idx + 1;
+        nextTime += stepSec;
       }
-      seqIdxRef.current = idx + 1;
     };
 
-    tick();
-    const id = window.setInterval(tick, stepMs);
-    return () => window.clearInterval(id);
+    tickLookahead();
+    const id = window.setInterval(tickLookahead, 25);
+    return () => {
+      window.clearInterval(id);
+      uiTimers.forEach((tid) => window.clearTimeout(tid));
+      uiTimers.clear();
+    };
   }, [isDemoPlaying, bpm, subdivision, activeModule, majorRootPc, shapeId, scaleType]);
 
+  // Drift-free Web Audio Lookahead Scheduler for Live Harmony Backing Track (Module 4)
   useEffect(() => {
-    if (!metronomeOnly || isDemoPlaying) return;
-    let beat = 0;
-    const beatMs = (60 / bpm) * 1000;
-    const fire = () => {
-      audioEngine.playClick(beat % 4 === 0);
-      setBeatFlash(true);
-      window.setTimeout(() => setBeatFlash(false), 110);
-      beat++;
+    if (!backingPlaying) {
+      setBackingBeat(0);
+      return;
+    }
+    const ctx = audioEngine.ensureReady();
+    if (!ctx || backingChords.length === 0) return;
+
+    const beatSec = 60 / bpm;
+    let beatCounter = 0;
+    let nextTime = ctx.currentTime + 0.05;
+    const uiTimers = new Set<number>();
+
+    const tickBacking = () => {
+      const now = ctx.currentTime;
+      while (nextTime < now + 0.12) {
+        const beatInBar = beatCounter % 4;
+        const barIdx = Math.floor(beatCounter / 4) % backingChords.length;
+        const chord = backingChords[barIdx];
+
+        audioEngine.playClick(beatInBar === 0, nextTime);
+        if (beatInBar === 0) {
+          audioEngine.strumMidiList(chord.midis, 22, nextTime);
+        } else if (beatInBar === 2) {
+          audioEngine.strumMidiList(chord.midis.slice(1), 18, nextTime);
+        } else if (beatInBar === 3) {
+          // Light up-brush on beat 4
+          audioEngine.strumMidiList([...chord.midis.slice(-3)].reverse(), 14, nextTime);
+        }
+
+        const delayMs = Math.max(0, (nextTime - now) * 1000);
+        const tid = window.setTimeout(() => {
+          uiTimers.delete(tid);
+          setBackingChordIdx(barIdx);
+          setBackingBeat(beatInBar);
+        }, delayMs);
+        uiTimers.add(tid);
+
+        beatCounter++;
+        nextTime += beatSec;
+      }
     };
-    fire();
-    const id = window.setInterval(fire, beatMs);
-    return () => window.clearInterval(id);
-  }, [metronomeOnly, isDemoPlaying, bpm]);
+
+    tickBacking();
+    const id = window.setInterval(tickBacking, 25);
+    return () => {
+      window.clearInterval(id);
+      uiTimers.forEach((tid) => window.clearTimeout(tid));
+      uiTimers.clear();
+    };
+  }, [backingPlaying, bpm, backingChords]);
+
+  // Interactive Mic Wait-for-Note Effect (matches pitch class on real guitar)
+  const micTargetRef = useRef<{ targetPc: number | null; mode: ScalePracticeModule }>({
+    targetPc: null,
+    mode: activeModule,
+  });
+  const waitTargetStep =
+    micListenOn && (activeModule === 'scale' || activeModule === 'thirds')
+      ? practiceSequence[micWaitStepIdx % Math.max(1, practiceSequence.length)] ?? null
+      : null;
+
+  micTargetRef.current = {
+    mode: activeModule,
+    targetPc:
+      activeModule === 'blind' && quizTarget && !quizTarget.revealed
+        ? quizTarget.majorRootPc
+        : waitTargetStep?.note.pc ?? null,
+  };
+
+  useEffect(() => {
+    if (micListenOn && waitTargetStep) {
+      setActiveStep(waitTargetStep);
+    }
+  }, [micListenOn, waitTargetStep]);
+
+  const handleToggleMicListen = async () => {
+    if (micListenOn) {
+      micMonitorRef.current?.stop();
+      setMicListenOn(false);
+      setMicError(null);
+      return;
+    }
+
+    setIsDemoPlaying(false);
+    setMicError(null);
+    if (!micMonitorRef.current) {
+      micMonitorRef.current = new MicPitchMonitor();
+    }
+
+    let holdStart = 0;
+    let cooldownUntil = 0;
+
+    const status = await micMonitorRef.current.start((reading) => {
+      const now = performance.now();
+      if (now < cooldownUntil) return;
+      const { targetPc, mode } = micTargetRef.current;
+      if (targetPc === null || !reading || Math.abs(reading.cents) > 35) {
+        holdStart = 0;
+        return;
+      }
+      if (reading.pc === targetPc) {
+        if (holdStart === 0) {
+          holdStart = now;
+        } else if (now - holdStart >= 160) {
+          holdStart = 0;
+          cooldownUntil = now + 420;
+          setMicMatchedFlash(true);
+          window.setTimeout(() => setMicMatchedFlash(false), 320);
+          if (mode === 'blind') {
+            audioEngine.playPhaseChime(false);
+            setQuizTarget((prev) => (prev ? { ...prev, revealed: true } : prev));
+          } else {
+            setMicWaitStepIdx((cur) => cur + 1);
+          }
+        }
+      } else {
+        holdStart = 0;
+      }
+    });
+
+    if (status === 'ok') {
+      setMicListenOn(true);
+    } else {
+      setMicError(tx.scalesExtras.micError);
+    }
+  };
+
+  useEffect(() => {
+    if (!metronomeOnly || isDemoPlaying || backingPlaying) return;
+    const ctx = audioEngine.ensureReady();
+    if (!ctx) return;
+    let beat = 0;
+    const beatSec = 60 / bpm;
+    let nextTime = ctx.currentTime + 0.04;
+    const uiTimers = new Set<number>();
+
+    const fireLookahead = () => {
+      const now = ctx.currentTime;
+      while (nextTime < now + 0.11) {
+        audioEngine.playClick(beat % 4 === 0, nextTime);
+        const delayMs = Math.max(0, (nextTime - now) * 1000);
+        const tid = window.setTimeout(() => {
+          uiTimers.delete(tid);
+          setBeatFlash(true);
+          window.setTimeout(() => setBeatFlash(false), 110);
+        }, delayMs);
+        uiTimers.add(tid);
+        beat++;
+        nextTime += beatSec;
+      }
+    };
+    fireLookahead();
+    const id = window.setInterval(fireLookahead, 25);
+    return () => {
+      window.clearInterval(id);
+      uiTimers.forEach((tid) => window.clearTimeout(tid));
+      uiTimers.clear();
+    };
+  }, [metronomeOnly, isDemoPlaying, backingPlaying, bpm]);
 
   const timerStateRef = useRef({
     phaseIdx,
@@ -847,6 +1147,40 @@ export function ScalesStudio({
           </div>
 
           {/* Theme-Matched Interactive Scale Fretboard (Light Maple / Dark Rosewood) */}
+          {/* Live Backing Chord Changes HUD (Visible when Progression Backing is active) */}
+          {backingPlaying && activeBackingChord && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300/80 bg-amber-50/80 px-3.5 py-2 dark:border-amber-600/50 dark:bg-amber-950/35">
+              <div className="flex items-center gap-3">
+                <span className="text-[11px] font-bold uppercase tracking-wide text-amber-800 dark:text-amber-300">
+                  {tx.scalesExtras.nowPlayingChord}
+                </span>
+                <span className="text-[20px] font-extrabold text-zinc-900 dark:text-zinc-50">
+                  <ChordSymbol name={activeBackingChord.name} />
+                </span>
+                <div className="flex items-center gap-1">
+                  {[0, 1, 2, 3].map((b) => (
+                    <span
+                      key={b}
+                      className={`h-2 w-2 rounded-full transition-transform ${
+                        b === backingBeat
+                          ? 'scale-125 bg-emerald-500'
+                          : 'bg-amber-300/70 dark:bg-amber-700/60'
+                      }`}
+                    />
+                  ))}
+                </div>
+              </div>
+              {nextBackingChord && (
+                <div className="flex items-center gap-1.5 text-[12px] text-zinc-600 dark:text-zinc-400">
+                  <span>{tx.scalesExtras.nextChord}:</span>
+                  <span className="font-bold text-zinc-900 dark:text-zinc-200">
+                    <ChordSymbol name={nextBackingChord.name} />
+                  </span>
+                </div>
+              )}
+            </div>
+          )}
+
           <div className="studio-scroll overflow-x-auto rounded-xl border border-[#e3d9c8] bg-[#f5efe6] p-2 shadow-inner dark:border-zinc-800 dark:bg-[#141317]">
             <svg
               viewBox={`0 0 ${SVG_W} ${SVG_H}`}
@@ -862,7 +1196,7 @@ export function ScalesStudio({
                 </linearGradient>
               </defs>
 
-              {/* Wood Backing */}
+              {/* Wood Backing + Luthier Micro-Grain */}
               <rect
                 x={MARGIN_L}
                 y={MARGIN_T - 8}
@@ -873,6 +1207,20 @@ export function ScalesStudio({
                 stroke={pal.woodStroke}
                 strokeWidth={1.5}
               />
+              <g opacity={isDark ? 0.06 : 0.07} pointerEvents="none">
+                {[0.18, 0.42, 0.65, 0.85].map((ratio) => (
+                  <line
+                    key={`sc-grain-${ratio}`}
+                    x1={MARGIN_L + 6}
+                    y1={MARGIN_T - 6 + (BOARD_H + 12) * ratio}
+                    x2={MARGIN_L + BOARD_W - 6}
+                    y2={MARGIN_T - 6 + (BOARD_H + 12) * ratio}
+                    stroke={isDark ? '#f4f4f5' : '#78350f'}
+                    strokeWidth={1.1}
+                    strokeDasharray="44 16 88 14"
+                  />
+                ))}
+              </g>
 
               {/* Full View Highlight Box around active CAGED position */}
               {isFullView && (
@@ -1047,11 +1395,18 @@ export function ScalesStudio({
                   note.degreeSemi === 0 || note.degreeSemi === 4 || note.degreeSemi === 7;
                 const isActive = activeNoteKey === key || clickedNoteKey === key;
                 const isRollHit = isActive && activeStep?.isFingerRoll;
+                const isLiveChordTone = Boolean(
+                  activeBackingChord && activeBackingChord.chordPcs.has(note.pc)
+                );
+                const isLiveChordRoot = Boolean(
+                  activeBackingChord && activeBackingChord.rootPc === note.pc
+                );
 
                 let dotOpacity = 1;
                 if (isFullView && !inBox) dotOpacity = 0.4;
                 if (highlightTriad && !isTriadTone) dotOpacity = Math.min(dotOpacity, 0.24);
-                if (isActive) dotOpacity = 1;
+                if (activeBackingChord && !isLiveChordTone) dotOpacity = Math.min(dotOpacity, 0.34);
+                if (isActive || isLiveChordTone) dotOpacity = 1;
 
                 const r = isFullView ? (isActive ? 12.5 : 10.5) : isActive ? 15.5 : 13.5;
                 const label = getScaleDotLabel(note);
@@ -1063,6 +1418,17 @@ export function ScalesStudio({
                     className="cursor-pointer"
                     opacity={dotOpacity}
                   >
+                    {isLiveChordTone && !isActive && (
+                      <circle
+                        cx={cx}
+                        cy={cy}
+                        r={r + 4.5}
+                        fill="none"
+                        stroke={isLiveChordRoot ? '#f43f5e' : '#f59e0b'}
+                        strokeWidth={2.4}
+                        className="animate-anchor-ring"
+                      />
+                    )}
                     {isActive && (
                       <circle
                         cx={cx}
@@ -1124,6 +1490,12 @@ export function ScalesStudio({
                 <span className="h-2.5 w-2.5 rounded-full bg-violet-600" />
                 {t.scales.legendBlueNote}
               </span>
+              {backingPlaying && (
+                <span className="inline-flex items-center gap-1.5 font-semibold text-amber-700 dark:text-amber-300">
+                  <span className="h-2.5 w-2.5 rounded-full ring-2 ring-amber-500" />
+                  {tx.scalesExtras.activeChordToneLegend}
+                </span>
+              )}
             </div>
             <span className="text-zinc-400 dark:text-zinc-500">{t.scales.clickToPlayHint}</span>
           </div>
@@ -1168,25 +1540,39 @@ export function ScalesStudio({
                   {t.scales.mod1Desc(practiceSequence.length)}
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => setIsDemoPlaying((v) => !v)}
-                className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-[13px] font-semibold text-white transition-colors ${
-                  isDemoPlaying ? 'bg-rose-600 hover:bg-rose-700' : 'bg-emerald-600 hover:bg-emerald-700'
-                }`}
-              >
-                {isDemoPlaying ? (
-                  <>
-                    <Square className="h-3.5 w-3.5 fill-current" />
-                    {t.scales.mod1Stop}
-                  </>
-                ) : (
-                  <>
-                    <Play className="h-3.5 w-3.5 fill-current" />
-                    {t.scales.mod1Start}
-                  </>
-                )}
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => void handleToggleMicListen()}
+                  className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-[12px] font-semibold transition-colors ${
+                    micListenOn
+                      ? 'border-amber-500 bg-amber-500 text-white'
+                      : 'border-zinc-200 bg-white text-zinc-700 hover:border-emerald-300 hover:text-emerald-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200'
+                  }`}
+                >
+                  {micListenOn ? <MicOff className="h-3.5 w-3.5" /> : <Mic className="h-3.5 w-3.5" />}
+                  {micListenOn ? tx.scalesExtras.micListenStop : tx.scalesExtras.micListenStart}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsDemoPlaying((v) => !v)}
+                  className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-[13px] font-semibold text-white transition-colors ${
+                    isDemoPlaying ? 'bg-rose-600 hover:bg-rose-700' : 'bg-emerald-600 hover:bg-emerald-700'
+                  }`}
+                >
+                  {isDemoPlaying ? (
+                    <>
+                      <Square className="h-3.5 w-3.5 fill-current" />
+                      {t.scales.mod1Stop}
+                    </>
+                  ) : (
+                    <>
+                      <Play className="h-3.5 w-3.5 fill-current" />
+                      {t.scales.mod1Start}
+                    </>
+                  )}
+                </button>
+              </div>
             </div>
           )}
 
@@ -1284,53 +1670,192 @@ export function ScalesStudio({
             </div>
           )}
 
-          {/* Module 4: Ambient Drone Pad + Pentatonic Demo */}
+          {/* Module 4: Ambient Drone Pad OR Live Harmony Backing Track × Chord-Tone Targeting */}
           {activeModule === 'improv' && (
-            <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl bg-zinc-50 p-4 dark:bg-zinc-900/70">
-              <div className="max-w-xl space-y-1">
-                <div className="text-[14px] font-bold text-zinc-900 dark:text-zinc-100">
-                  {t.scales.mod4Title(Math.round(phaseDurationsSec[3] / 60))}
+            <div className="space-y-3 rounded-xl bg-zinc-50 p-4 dark:bg-zinc-900/70">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="max-w-xl space-y-1">
+                  <div className="text-[14px] font-bold text-zinc-900 dark:text-zinc-100">
+                    {t.scales.mod4Title(Math.round(phaseDurationsSec[3] / 60))}
+                  </div>
+                  <p className="text-[13px] leading-relaxed text-zinc-600 dark:text-zinc-400">
+                    {t.scales.mod4Desc(keyInfo.majorName, keyInfo.relativeMinorName)}
+                  </p>
                 </div>
-                <p className="text-[13px] leading-relaxed text-zinc-600 dark:text-zinc-400">
-                  {t.scales.mod4Desc(keyInfo.majorName, keyInfo.relativeMinorName)}
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setDroneOn((v) => !v)}
-                  className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-[13px] font-semibold transition-colors ${
-                    droneOn
-                      ? 'border-violet-600 bg-violet-600 text-white'
-                      : 'border-zinc-300 bg-white text-zinc-800 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800'
-                  }`}
-                >
-                  <Radio className="h-4 w-4" />
-                  {droneOn ? t.scales.mod4StopDrone : t.scales.mod4StartDrone}
-                </button>
 
+                {/* Backing Mode Switch: Drone Pad vs Live Chord Progression */}
+                <div className="inline-flex items-center rounded-xl bg-zinc-200/75 p-0.5 text-[12px] dark:bg-zinc-800">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBackingMode('progression');
+                      setDroneOn(false);
+                    }}
+                    className={`rounded-lg px-2.5 py-1 font-semibold transition-colors ${
+                      backingMode === 'progression'
+                        ? 'bg-white text-emerald-700 shadow-2xs dark:bg-zinc-900 dark:text-emerald-300'
+                        : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400'
+                    }`}
+                  >
+                    {tx.scalesExtras.modeProgression}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBackingMode('drone');
+                      setBackingPlaying(false);
+                    }}
+                    className={`rounded-lg px-2.5 py-1 font-semibold transition-colors ${
+                      backingMode === 'drone'
+                        ? 'bg-white text-violet-700 shadow-2xs dark:bg-zinc-900 dark:text-violet-300'
+                        : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400'
+                    }`}
+                  >
+                    {tx.scalesExtras.modeDrone}
+                  </button>
+                </div>
+              </div>
+
+              {backingMode === 'progression' ? (
+                <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-zinc-200/70 pt-3 dark:border-zinc-800">
+                  <select
+                    value={backingSource}
+                    onChange={(e) => {
+                      setBackingSource(e.target.value as BackingSource);
+                      setBackingChordIdx(0);
+                    }}
+                    className="min-w-[220px] flex-1 rounded-xl border border-zinc-200 bg-white px-3 py-2 text-[12px] font-semibold text-zinc-800 focus:border-emerald-500 focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-200"
+                  >
+                    <option value="pop">{tx.scalesExtras.backingSourcePop}</option>
+                    <option value="jazz">{tx.scalesExtras.backingSourceJazz}</option>
+                    <option value="blues">{tx.scalesExtras.backingSourceBlues}</option>
+                    <option value="minor">{tx.scalesExtras.backingSourceMinor}</option>
+                    {progressionSlots.length > 0 && (
+                      <option value="synced">★ {tx.scalesExtras.backingSourceSynced}</option>
+                    )}
+                  </select>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDroneOn(false);
+                        setBackingPlaying((v) => !v);
+                      }}
+                      className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-[13px] font-semibold text-white transition-colors ${
+                        backingPlaying
+                          ? 'bg-rose-600 hover:bg-rose-700'
+                          : 'bg-amber-600 hover:bg-amber-700'
+                      }`}
+                    >
+                      {backingPlaying ? (
+                        <>
+                          <Square className="h-3.5 w-3.5 fill-current" />
+                          {tx.scalesExtras.stopBacking}
+                        </>
+                      ) : (
+                        <>
+                          <Play className="h-3.5 w-3.5 fill-current" />
+                          {tx.scalesExtras.startBacking}
+                        </>
+                      )}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setIsDemoPlaying((v) => !v)}
+                      className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-[13px] font-semibold text-white transition-colors ${
+                        isDemoPlaying
+                          ? 'bg-rose-600 hover:bg-rose-700'
+                          : 'bg-emerald-600 hover:bg-emerald-700 dark:bg-emerald-500 dark:hover:bg-emerald-400'
+                      }`}
+                    >
+                      {isDemoPlaying ? (
+                        <>
+                          <Square className="h-3.5 w-3.5 fill-current" />
+                          {t.scales.mod4StopLick}
+                        </>
+                      ) : (
+                        <>
+                          <Sparkles className="h-3.5 w-3.5 text-amber-200" />
+                          {t.scales.mod4StartLick}
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex flex-wrap items-center justify-end gap-2 border-t border-zinc-200/70 pt-3 dark:border-zinc-800">
+                  <button
+                    type="button"
+                    onClick={() => setDroneOn((v) => !v)}
+                    className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-[13px] font-semibold transition-colors ${
+                      droneOn
+                        ? 'border-violet-600 bg-violet-600 text-white'
+                        : 'border-zinc-300 bg-white text-zinc-800 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800'
+                    }`}
+                  >
+                    <Radio className="h-4 w-4" />
+                    {droneOn ? t.scales.mod4StopDrone : t.scales.mod4StartDrone}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setIsDemoPlaying((v) => !v)}
+                    className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-[13px] font-semibold text-white transition-colors ${
+                      isDemoPlaying
+                        ? 'bg-rose-600 hover:bg-rose-700'
+                        : 'bg-emerald-600 hover:bg-emerald-700 dark:bg-emerald-500 dark:hover:bg-emerald-400'
+                    }`}
+                  >
+                    {isDemoPlaying ? (
+                      <>
+                        <Square className="h-3.5 w-3.5 fill-current" />
+                        {t.scales.mod4StopLick}
+                      </>
+                    ) : (
+                      <>
+                        <Sparkles className="h-3.5 w-3.5 text-amber-200" />
+                        {t.scales.mod4StartLick}
+                      </>
+                    )}
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Mic Wait-for-Note Live Status Pill */}
+          {(micListenOn || micError) && (
+            <div
+              className={`flex items-center justify-between gap-2 rounded-xl border px-3.5 py-2 text-[12px] font-semibold ${
+                micError
+                  ? 'border-rose-300 bg-rose-50 text-rose-700 dark:border-rose-700 dark:bg-rose-950/50 dark:text-rose-300'
+                  : micMatchedFlash
+                    ? 'border-emerald-400 bg-emerald-50 text-emerald-800 dark:border-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-200'
+                    : 'border-amber-300 bg-amber-50/80 text-amber-800 dark:border-amber-600/60 dark:bg-amber-950/40 dark:text-amber-200'
+              }`}
+            >
+              <span>
+                {micError
+                  ? micError
+                  : micMatchedFlash
+                    ? `✓ ${tx.scalesExtras.micMatched}`
+                    : waitTargetStep
+                      ? tx.scalesExtras.micTargetPrompt(
+                          `${pcToNoteName(waitTargetStep.note.pc, keyInfo.preferFlats)} (${stringIdxToNumber(waitTargetStep.note.stringIdx)}弦${waitTargetStep.note.fret}品)`
+                        )
+                      : tx.scalesExtras.micListenStart}
+              </span>
+              {micListenOn && (
                 <button
                   type="button"
-                  onClick={() => setIsDemoPlaying((v) => !v)}
-                  className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-[13px] font-semibold text-white transition-colors ${
-                    isDemoPlaying
-                      ? 'bg-rose-600 hover:bg-rose-700'
-                      : 'bg-emerald-600 hover:bg-emerald-700 dark:bg-emerald-500 dark:hover:bg-emerald-400'
-                  }`}
+                  onClick={() => void handleToggleMicListen()}
+                  className="rounded-lg bg-white/80 px-2 py-0.5 text-[11px] text-zinc-700 hover:bg-white dark:bg-zinc-900 dark:text-zinc-200"
                 >
-                  {isDemoPlaying ? (
-                    <>
-                      <Square className="h-3.5 w-3.5 fill-current" />
-                      {t.scales.mod4StopLick}
-                    </>
-                  ) : (
-                    <>
-                      <Sparkles className="h-3.5 w-3.5 text-amber-200" />
-                      {t.scales.mod4StartLick}
-                    </>
-                  )}
+                  {tx.scalesExtras.micListenStop}
                 </button>
-              </div>
+              )}
             </div>
           )}
         </section>

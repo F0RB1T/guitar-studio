@@ -4,6 +4,7 @@ import {
   Copy,
   Eraser,
   GitCompareArrows,
+  Hand,
   Headphones,
   ListMusic,
   Pause,
@@ -12,6 +13,7 @@ import {
   RotateCcw,
   Save,
   Sparkles,
+  Timer,
   Trash2,
   Undo2,
   Volume2,
@@ -54,6 +56,11 @@ import {
   type RhythmLabCategory,
 } from '../data/rhythmLabPresets';
 import { audioEngine } from '../engine/audioEngine';
+import {
+  buildHalfBarTimeline,
+  computeSwungStepDuration,
+  useTapTempo,
+} from '../engine/practiceHelpers';
 import { useI18n } from '../i18n/context';
 import { RhythmTabSvg } from './RhythmTabSvg';
 
@@ -74,6 +81,8 @@ interface RhythmLabProps {
   capoFret: number;
   preferFlats: boolean;
   isDark: boolean;
+  stageMode?: boolean;
+  onPlaybackActivityChange?: (active: boolean, bpm: number) => void;
   initialCategory?: 'strum' | 'pluck' | null;
   initialPatternId?: string | null;
   initialChordSource?: 'template' | 'queue' | 'pair';
@@ -383,6 +392,8 @@ export function RhythmLab({
   capoFret,
   preferFlats,
   isDark,
+  stageMode = false,
+  onPlaybackActivityChange,
   initialCategory,
   initialPatternId,
   initialChordSource,
@@ -391,6 +402,7 @@ export function RhythmLab({
   const {
     locale,
     t,
+    tx,
     getRhythmPatternText,
     getRhythmStepLabel,
     getTemplateText,
@@ -479,7 +491,20 @@ export function RhythmLab({
   const [applyCapo, setApplyCapo] = useState<boolean>(capoFret > 0);
   const [metronomeOn, setMetronomeOn] = useState<boolean>(true);
   const [subdivTickOn, setSubdivTickOn] = useState<boolean>(false);
+  const [countInEnabled, setCountInEnabled] = useState<boolean>(false);
+  const [countInBeat, setCountInBeat] = useState<number | null>(null);
+  const [swingRatio, setSwingRatio] = useState<number>(0.5);
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
+  const countInTimeoutsRef = useRef<number[]>([]);
+
+  const { tap: handleTapTempo, pulse: tapPulse } = useTapTempo(setBpm, 45, 150);
+
+  useEffect(() => {
+    onPlaybackActivityChange?.(isPlaying, bpm);
+    return () => {
+      onPlaybackActivityChange?.(false, bpm);
+    };
+  }, [isPlaying, bpm, onPlaybackActivityChange]);
 
   useEffect(() => {
     saveCustomRhythms(customPatterns);
@@ -563,7 +588,7 @@ export function RhythmLab({
   };
 
   const chordSequence = useMemo(() => {
-    const makeEntry = (cid: string, voicingIdx = 0) => {
+    const makeEntry = (cid: string, voicingIdx = 0, durationBars: 1 | 0.5 = 1) => {
       const def = CHORD_DB[cid] ?? CHORD_DB.C;
       const voicing = def.voicings[voicingIdx] ?? def.voicings[0];
       const concertName =
@@ -573,6 +598,7 @@ export function RhythmLab({
         name: def.name,
         concertName,
         voicing,
+        durationBars,
         isCustomVoicing: voicingIdx > 0 && def.voicings.length > 1,
       };
     };
@@ -585,7 +611,7 @@ export function RhythmLab({
       const srcSlots = selectedPlaylist ? selectedPlaylist.slots : progressionSlots;
       const valid = srcSlots.filter((s) => Boolean(CHORD_DB[s.chordId]));
       if (valid.length === 0) return [makeEntry('C')];
-      return valid.map((s) => makeEntry(s.chordId, s.voicingIdx));
+      return valid.map((s) => makeEntry(s.chordId, s.voicingIdx, s.durationBars ?? 1));
     }
 
     if (chordSource === 'pair') {
@@ -744,7 +770,10 @@ export function RhythmLab({
     diffSteps,
     gridLen,
     stepsPerBeat,
+    swingRatio,
+    isCompound68,
     chordSequence,
+    halfBarTimeline: buildHalfBarTimeline(chordSequence),
     activeChordSlotIdx: visualState.chordSlotIdx,
     activePreset,
     activeVoicing: visualState.voicing,
@@ -775,7 +804,10 @@ export function RhythmLab({
     diffSteps,
     gridLen,
     stepsPerBeat,
+    swingRatio,
+    isCompound68,
     chordSequence,
+    halfBarTimeline: buildHalfBarTimeline(chordSequence),
     activeChordSlotIdx: visualState.chordSlotIdx,
     activePreset,
     activeVoicing: visualState.voicing,
@@ -848,6 +880,9 @@ export function RhythmLab({
       window.clearTimeout(schedulerTimerRef.current);
       schedulerTimerRef.current = null;
     }
+    countInTimeoutsRef.current.forEach((id) => window.clearTimeout(id));
+    countInTimeoutsRef.current = [];
+    setCountInBeat(null);
     visualQueueRef.current = [];
     animMotionRef.current.activeStepIdx = -1;
     setIsPlaying(false);
@@ -900,7 +935,11 @@ export function RhythmLab({
     const aligned = alignedList[stepIdx];
     if (!aligned) return;
 
-    const chordSlotIdx = barIdx % Math.max(1, lr.chordSequence.length);
+    const halfIdx = barIdx * 2 + (stepIdx >= Math.floor(lr.gridLen / 2) ? 1 : 0);
+    const chordSlotIdx =
+      lr.halfBarTimeline.length > 0
+        ? lr.halfBarTimeline[halfIdx % lr.halfBarTimeline.length]
+        : barIdx % Math.max(1, lr.chordSequence.length);
     const chordEntry =
       lr.chordSequence[chordSlotIdx] ?? {
         chordId: 'C',
@@ -1002,7 +1041,13 @@ export function RhythmLab({
 
       scheduleStep(stepIdx, schedStateRef.current.barCount, schedStateRef.current.nextNoteTime);
 
-      const secondsPerStep = 60 / lr.bpm / lr.stepsPerBeat;
+      const baseStepSec = 60 / lr.bpm / lr.stepsPerBeat;
+      const secondsPerStep = computeSwungStepDuration(
+        stepIdx,
+        baseStepSec,
+        lr.swingRatio,
+        lr.isCompound68
+      );
       schedStateRef.current.nextNoteTime += secondsPerStep;
       let nextStep = stepIdx + 1;
 
@@ -1027,16 +1072,38 @@ export function RhythmLab({
     const lr = liveRef.current;
     const startStep = lr.beatLoopEnabled ? (lr.safeFocusBeat - 1) * lr.stepsPerBeat : 0;
 
+    countInTimeoutsRef.current.forEach((id) => window.clearTimeout(id));
+    countInTimeoutsRef.current = [];
+
+    let firstNoteTime = ctx.currentTime + 0.05;
+    if (countInEnabled) {
+      const beatSec = 60 / lr.bpm;
+      for (let b = 0; b < 4; b++) {
+        const beatTime = firstNoteTime + b * beatSec;
+        audioEngine.playClick(b === 0, beatTime);
+        const delayMs = Math.max(0, (beatTime - ctx.currentTime) * 1000);
+        const tid = window.setTimeout(() => {
+          setCountInBeat(b + 1);
+        }, delayMs);
+        countInTimeoutsRef.current.push(tid);
+      }
+      const clearTid = window.setTimeout(() => {
+        setCountInBeat(null);
+      }, Math.max(0, (firstNoteTime + 4 * beatSec - ctx.currentTime) * 1000));
+      countInTimeoutsRef.current.push(clearTid);
+      firstNoteTime += 4 * beatSec;
+    }
+
     schedStateRef.current = {
       isPlaying: true,
       currentStep: startStep,
       barCount: 0,
-      nextNoteTime: ctx.currentTime + 0.05,
+      nextNoteTime: firstNoteTime,
     };
     visualQueueRef.current = [];
     setIsPlaying(true);
     runScheduler();
-  }, [runScheduler]);
+  }, [runScheduler, countInEnabled]);
 
   const resetPlayback = useCallback(() => {
     const wasPlaying = schedStateRef.current.isPlaying;
@@ -2898,8 +2965,9 @@ export function RhythmLab({
           </div>
         </div>
 
-        {/* Mode Body: Manual Single Right-Hand Rhythm Picker vs A/B Compare Controls & Presets */}
-        {!isCompareMode ? (
+        {/* Mode Body: Manual Single Right-Hand Rhythm Picker vs A/B Compare Controls & Presets (Hidden in Stage Mode) */}
+        {!stageMode && (
+        !isCompareMode ? (
           <div className="mt-3.5 border-t border-zinc-100 pt-3.5 dark:border-zinc-800/80">
             <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 text-[12px] font-semibold text-zinc-600 dark:text-zinc-300">
@@ -3122,7 +3190,7 @@ export function RhythmLab({
               </div>
             </div>
           </div>
-        )}
+        ))}
       </section>
 
       {/* Top Interactive Row: 6-String Dynamic Canvas (8 cols) + Practice Console (4 cols) */}
@@ -3268,16 +3336,36 @@ export function RhythmLab({
             </div>
 
             <div className="space-y-2.5 rounded-xl border border-zinc-200/80 bg-zinc-50/80 p-3 dark:border-zinc-800 dark:bg-zinc-900/60">
-              <div className="flex items-center justify-between">
+              {countInBeat !== null && (
+                <div className="flex items-center justify-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1 text-[12px] font-extrabold text-amber-800 dark:border-amber-600/60 dark:bg-amber-950/60 dark:text-amber-200">
+                  <span>{tx.rhythmExtras.countInBanner(countInBeat)}</span>
+                </div>
+              )}
+              <div className="flex items-center justify-between gap-2">
                 <span className="text-[12px] font-semibold text-zinc-600 dark:text-zinc-300">
                   {t.rhythmLab.bpmLabel}
                 </span>
-                <span className="font-mono text-[17px] font-extrabold tabular-nums text-emerald-700 dark:text-emerald-400">
-                  {bpm}{' '}
-                  <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
-                    BPM
+                <div className="flex items-center gap-1.5">
+                  <span className="font-mono text-[17px] font-extrabold tabular-nums text-emerald-700 dark:text-emerald-400">
+                    {bpm}{' '}
+                    <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+                      BPM
+                    </span>
                   </span>
-                </span>
+                  <button
+                    type="button"
+                    onClick={handleTapTempo}
+                    title={tx.rhythmExtras.tapTempoTitle}
+                    className={`inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[11px] font-bold transition-all ${
+                      tapPulse
+                        ? 'scale-95 border-emerald-500 bg-emerald-500 text-white'
+                        : 'border-zinc-200 bg-white text-zinc-700 hover:border-emerald-300 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300'
+                    }`}
+                  >
+                    <Hand className="h-3 w-3" />
+                    {tx.rhythmExtras.tapTempo}
+                  </button>
+                </div>
               </div>
               <input
                 type="range"
@@ -3309,6 +3397,51 @@ export function RhythmLab({
                     </button>
                   );
                 })}
+              </div>
+
+              {/* Count-in & Swing Row */}
+              <div className="flex flex-wrap items-center justify-between gap-1.5 border-t border-zinc-200/70 pt-2 dark:border-zinc-800">
+                <button
+                  type="button"
+                  onClick={() => setCountInEnabled((v) => !v)}
+                  title={tx.rhythmExtras.countInTitle}
+                  className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-semibold transition-colors ${
+                    countInEnabled
+                      ? 'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-600/70 dark:bg-amber-950/50 dark:text-amber-300'
+                      : 'border-zinc-200 bg-white text-zinc-600 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-400'
+                  }`}
+                >
+                  <Timer className="h-3 w-3" />
+                  {tx.rhythmExtras.countIn}
+                </button>
+
+                {!isCompound68 && (
+                  <div className="inline-flex items-center rounded-lg bg-zinc-200/70 p-0.5 text-[10px] dark:bg-zinc-800">
+                    {(
+                      [
+                        { val: 0.5, label: tx.rhythmExtras.swingStraight },
+                        { val: 0.58, label: tx.rhythmExtras.swingLight },
+                        { val: 0.66, label: tx.rhythmExtras.swingShuffle },
+                      ] as const
+                    ).map((sw) => {
+                      const active = Math.abs(swingRatio - sw.val) < 0.02;
+                      return (
+                        <button
+                          key={sw.val}
+                          type="button"
+                          onClick={() => setSwingRatio(sw.val)}
+                          className={`rounded-md px-1.5 py-0.5 font-semibold transition-colors ${
+                            active
+                              ? 'bg-white text-emerald-700 shadow-2xs dark:bg-zinc-900 dark:text-emerald-300'
+                              : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400'
+                          }`}
+                        >
+                          {sw.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             </div>
           </div>

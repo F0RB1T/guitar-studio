@@ -25,6 +25,21 @@ export type AnnotationMode = 'finger' | 'note' | 'solfege' | 'interval';
 
 export type ThemePreference = 'system' | 'light' | 'dark';
 
+export type GuitarTone = 'steel' | 'nylon' | 'clean';
+export type TuningOffset = 0 | -1 | -2;
+export type VoicingStrategy = 'smooth' | 'beginner' | 'voiceLeading';
+
+export interface AudioMixerPrefs {
+  masterVolume: number;
+  masterMuted: boolean;
+  guitarVolume: number;
+  clickVolume: number;
+  padVolume: number;
+  reverbEnabled: boolean;
+  tone: GuitarTone;
+  tuningOffset: TuningOffset;
+}
+
 export type Locale = 'zh-CN' | 'zh-TW' | 'en' | 'ja' | 'ko';
 
 export type FingerId = 1 | 2 | 3 | 4 | 'T';
@@ -123,6 +138,8 @@ export interface ProgressionSlot {
   voicingIdx: number;
   degree?: string;
   func?: HarmonicFunction;
+  /** 1 = full bar (default), 0.5 = half-bar split chord */
+  durationBars?: 1 | 0.5;
 }
 
 export interface SavedPlaylist {
@@ -132,7 +149,7 @@ export interface SavedPlaylist {
   keyId: string;
   capoFret: number;
   bpm: number;
-  slots: { chordId: string; voicingIdx: number; degree?: string }[];
+  slots: { chordId: string; voicingIdx: number; degree?: string; durationBars?: 1 | 0.5 }[];
   builtIn?: boolean;
   createdAt: number;
 }

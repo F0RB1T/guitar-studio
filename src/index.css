@@ -32,11 +32,15 @@
 
 @layer base {
   html {
-    font-family: "Inter", "PingFang SC", "PingFang TC", "Hiragino Sans GB", "Hiragino Kaku Gothic ProN", "Apple SD Gothic Neo", "Microsoft YaHei", "Malgun Gothic", system-ui, -apple-system, sans-serif;
+    font-family: "Plus Jakarta Sans", "Inter", "PingFang SC", "PingFang TC", "Hiragino Sans GB", "Hiragino Kaku Gothic ProN", "Apple SD Gothic Neo", "Microsoft YaHei", "Malgun Gothic", system-ui, -apple-system, sans-serif;
     color: var(--studio-ink);
     background-color: var(--studio-bg);
     overflow-y: scroll;
     scrollbar-gutter: stable;
+  }
+
+  .font-mono {
+    font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   }
 
   button,
@@ -159,4 +163,24 @@
 }
 .dark .studio-scroll::-webkit-scrollbar-thumb:hover {
   background: #52525b;
+}
+
+/* Printable A4 Lead Sheet Mode */
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 12mm;
+  }
+  html,
+  body {
+    background: #ffffff !important;
+    color: #111827 !important;
+    overflow: visible !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .print-avoid-break {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
 }

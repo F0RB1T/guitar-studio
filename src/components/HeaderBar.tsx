@@ -5,8 +5,13 @@ import {
   ChevronDown,
   Compass,
   Fingerprint,
+  Flame,
+  Gauge,
   GitCompareArrows,
   Globe,
+  Keyboard,
+  Maximize2,
+  Minimize2,
   Monitor,
   Moon,
   Music2,
@@ -15,6 +20,7 @@ import {
 import type { ThemePreference, WorkspaceTab } from '../types';
 import { useI18n } from '../i18n/context';
 import { LOCALE_OPTIONS } from '../i18n/uiTranslations';
+import { AudioMixerPopover } from './AudioMixerPopover';
 
 interface HeaderBarProps {
   activeTab: WorkspaceTab;
@@ -23,6 +29,13 @@ interface HeaderBarProps {
   themePreference: ThemePreference;
   isDark: boolean;
   onThemeChange: (pref: ThemePreference) => void;
+  stageMode: boolean;
+  onToggleStageMode: () => void;
+  onOpenTuner: () => void;
+  onOpenStats: () => void;
+  onOpenShortcuts: () => void;
+  todayPracticeMins: number;
+  wakeLockActive: boolean;
 }
 
 const TAB_ICONS: { id: WorkspaceTab; icon: typeof Music2 }[] = [
@@ -91,8 +104,15 @@ export function HeaderBar({
   themePreference,
   isDark,
   onThemeChange,
+  stageMode,
+  onToggleStageMode,
+  onOpenTuner,
+  onOpenStats,
+  onOpenShortcuts,
+  todayPracticeMins,
+  wakeLockActive,
 }: HeaderBarProps) {
-  const { locale, setLocale, t } = useI18n();
+  const { locale, setLocale, t, tx } = useI18n();
   const [langMenuOpen, setLangMenuOpen] = useState(false);
   const langMenuRef = useRef<HTMLDivElement | null>(null);
 
@@ -137,10 +157,10 @@ export function HeaderBar({
           </div>
         </div>
 
-        {/* Workspace Switcher */}
+        {/* Desktop Workspace Switcher (Mobile uses bottom MobileNavDock) */}
         <nav
           aria-label={t.header.navAria}
-          className="inline-flex items-center rounded-xl bg-zinc-100/95 p-1 dark:bg-zinc-800/75 lg:justify-self-center"
+          className="hidden items-center rounded-xl bg-zinc-100/95 p-1 dark:bg-zinc-800/75 md:inline-flex lg:justify-self-center"
         >
           {TAB_ICONS.map(({ id, icon: Icon }) => {
             const active = activeTab === id;
@@ -164,13 +184,75 @@ export function HeaderBar({
           })}
         </nav>
 
-        {/* Right Group: Capo Badge + Language Switcher + Graphical Theme Switcher */}
-        <div className="flex items-center gap-2 lg:justify-self-end">
+        {/* Right Group: Studio Tools + Capo Badge + Language + Theme */}
+        <div className="flex items-center gap-1.5 sm:gap-2 lg:justify-self-end">
           {capoFret > 0 && activeTab !== 'scales' && activeTab !== 'spider' && (
-            <span className="hidden items-center rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-[13px] font-semibold tabular-nums text-amber-800 dark:border-amber-700/60 dark:bg-amber-950/50 dark:text-amber-300 sm:inline-flex">
+            <span className="hidden items-center rounded-lg border border-amber-200 bg-amber-50 px-2 py-1 text-[12px] font-semibold tabular-nums text-amber-800 dark:border-amber-700/60 dark:bg-amber-950/50 dark:text-amber-300 xl:inline-flex">
               {t.header.capoBadge(capoFret)}
             </span>
           )}
+
+          {/* Practice Archive / Today Minutes Flame Badge */}
+          <button
+            type="button"
+            onClick={onOpenStats}
+            title={
+              wakeLockActive
+                ? `${tx.headerTools.statsTitle} · ${tx.headerTools.wakeLockActive}`
+                : tx.headerTools.statsTitle
+            }
+            className="inline-flex h-9 shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-zinc-100/95 px-2 text-[12px] font-semibold tabular-nums text-zinc-700 transition-colors hover:text-amber-700 dark:bg-zinc-800/75 dark:text-zinc-300 dark:hover:text-amber-300"
+          >
+            <Flame className={`h-3.5 w-3.5 ${todayPracticeMins > 0 ? 'text-amber-500' : 'text-zinc-400'}`} />
+            <span>{tx.headerTools.todayMins(todayPracticeMins)}</span>
+            {wakeLockActive && (
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" title={tx.headerTools.wakeLockActive} />
+            )}
+          </button>
+
+          {/* Built-in Chromatic Tuner Button */}
+          <button
+            type="button"
+            onClick={onOpenTuner}
+            title={tx.headerTools.tunerTitle}
+            aria-label={tx.headerTools.tunerTitle}
+            className="inline-flex h-9 shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-zinc-100/95 px-2.5 text-[12px] font-semibold text-zinc-700 transition-colors hover:text-emerald-700 dark:bg-zinc-800/75 dark:text-zinc-300 dark:hover:text-emerald-300"
+          >
+            <Gauge className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+            <span className="hidden 2xl:inline">{tx.headerTools.tunerBtn}</span>
+          </button>
+
+          {/* Audio Tone & Mixer Popover */}
+          <AudioMixerPopover />
+
+          {/* Focus Stage Mode Toggle */}
+          <button
+            type="button"
+            onClick={onToggleStageMode}
+            title={tx.headerTools.stageModeTitle}
+            aria-label={tx.headerTools.stageModeTitle}
+            className={`hidden h-9 items-center gap-1 rounded-xl px-2.5 text-[12px] font-semibold transition-colors sm:inline-flex ${
+              stageMode
+                ? 'bg-emerald-600 text-white shadow-xs dark:bg-emerald-500'
+                : 'bg-zinc-100/95 text-zinc-700 hover:text-emerald-700 dark:bg-zinc-800/75 dark:text-zinc-300 dark:hover:text-emerald-300'
+            }`}
+          >
+            {stageMode ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
+            <span className="hidden 2xl:inline">
+              {stageMode ? tx.headerTools.stageModeOn : tx.headerTools.stageModeOff}
+            </span>
+          </button>
+
+          {/* Shortcuts Cheat Sheet */}
+          <button
+            type="button"
+            onClick={onOpenShortcuts}
+            title={tx.headerTools.shortcutsTitle}
+            aria-label={tx.headerTools.shortcutsTitle}
+            className="hidden h-9 w-9 items-center justify-center rounded-xl bg-zinc-100/95 text-zinc-600 transition-colors hover:text-zinc-950 dark:bg-zinc-800/75 dark:text-zinc-400 dark:hover:text-zinc-50 md:inline-flex"
+          >
+            <Keyboard className="h-3.5 w-3.5" />
+          </button>
 
           {/* Language Switcher (to the left of Theme Switcher) */}
           <div ref={langMenuRef} className="relative">

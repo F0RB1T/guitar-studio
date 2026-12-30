@@ -1,10 +1,11 @@
-import { ArrowUpRight, Gauge, Play, Square, Volume2, VolumeX, Zap } from 'lucide-react';
+import { ArrowUpRight, Gauge, Hand, Play, Square, Timer, Volume2, VolumeX, Zap } from 'lucide-react';
 import type {
   PickingRule,
   RhythmPattern,
   SpeedTrainerConfig,
 } from '../types';
 import { formatStrumSubtitle, RHYTHM_PATTERNS } from '../data/rhythms';
+import { useTapTempo } from '../engine/practiceHelpers';
 import { useI18n } from '../i18n/context';
 
 interface RhythmTrainerProps {
@@ -17,6 +18,12 @@ interface RhythmTrainerProps {
   onBpmChange: (bpm: number) => void;
   metronomeOn: boolean;
   onToggleMetronome: () => void;
+  countInEnabled: boolean;
+  onToggleCountIn: () => void;
+  countInBeat: number | null;
+  swingRatio: number;
+  onSwingRatioChange: (ratio: number) => void;
+  stageMode?: boolean;
   isPlaying: boolean;
   onTogglePlay: () => void;
   currentStepIdx: number;
@@ -37,6 +44,12 @@ export function RhythmTrainer({
   onBpmChange,
   metronomeOn,
   onToggleMetronome,
+  countInEnabled,
+  onToggleCountIn,
+  countInBeat,
+  swingRatio,
+  onSwingRatioChange,
+  stageMode = false,
   isPlaying,
   onTogglePlay,
   currentStepIdx,
@@ -46,7 +59,8 @@ export function RhythmTrainer({
   onSpeedConfigChange,
   onOpenRhythmLab,
 }: RhythmTrainerProps) {
-  const { t, getRhythmPatternText, getRhythmStepLabel } = useI18n();
+  const { t, tx, getRhythmPatternText, getRhythmStepLabel } = useI18n();
+  const { tap: handleTapTempo, pulse: tapPulse } = useTapTempo(onBpmChange, 45, 160);
   const activePattern: RhythmPattern =
     RHYTHM_PATTERNS.find((p) => p.id === patternId) ?? RHYTHM_PATTERNS[0];
 
@@ -154,6 +168,20 @@ export function RhythmTrainer({
 
           <button
             type="button"
+            onClick={onToggleCountIn}
+            title={tx.rhythmExtras.countInTitle}
+            className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-1.5 text-[12px] font-medium transition-colors ${
+              countInEnabled
+                ? 'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-600/70 dark:bg-amber-950/50 dark:text-amber-300'
+                : 'border-zinc-200 bg-white text-zinc-600 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800'
+            }`}
+          >
+            <Timer className="h-3.5 w-3.5" />
+            {tx.rhythmExtras.countIn}
+          </button>
+
+          <button
+            type="button"
             onClick={onToggleMetronome}
             title={t.rhythm.metronomeTitle}
             className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-[13px] font-medium transition-colors ${
@@ -190,7 +218,43 @@ export function RhythmTrainer({
         </div>
       </div>
 
-      {/* Categorized 16 Built-in Rhythm Patterns: 8 Strumming + 8 Arpeggio/Plucking */}
+      {/* Live 4-Beat Count-In Banner */}
+      {countInBeat !== null && (
+        <div className="flex items-center justify-center gap-3 rounded-xl border border-amber-300 bg-amber-50/90 px-4 py-2 text-[14px] font-extrabold text-amber-800 dark:border-amber-600/60 dark:bg-amber-950/55 dark:text-amber-200">
+          <span>{tx.rhythmExtras.countInBanner(countInBeat)}</span>
+          <div className="flex items-center gap-1.5">
+            {[1, 2, 3, 4].map((b) => (
+              <span
+                key={b}
+                className={`h-2.5 w-2.5 rounded-full transition-transform ${
+                  b === countInBeat
+                    ? 'scale-125 bg-amber-500'
+                    : b < countInBeat
+                      ? 'bg-amber-400/60'
+                      : 'bg-amber-200 dark:bg-amber-900'
+                }`}
+              />
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Categorized 16 Built-in Rhythm Patterns (Compact selector in Stage Mode) */}
+      {stageMode ? (
+        <div className="flex items-center gap-2">
+          <select
+            value={activePattern.id}
+            onChange={(e) => onPatternChange(e.target.value)}
+            className="flex-1 rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-[13px] font-semibold text-zinc-900 focus:border-emerald-500 focus:outline-none dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+          >
+            {RHYTHM_PATTERNS.map((pat) => (
+              <option key={pat.id} value={pat.id}>
+                {getRhythmPatternText(pat).name} ({pat.timeSignature})
+              </option>
+            ))}
+          </select>
+        </div>
+      ) : (
       <div className="space-y-3">
         <div className="space-y-1.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -222,6 +286,7 @@ export function RhythmTrainer({
           </div>
         </div>
       </div>
+      )}
 
       {/* Live Beat Grid with Industry-Standard TAB Arrows (↑ Down / ↓ Up / × Mute) */}
       <div className="rounded-xl border border-zinc-200 bg-zinc-50/80 p-3 dark:border-zinc-800 dark:bg-zinc-900/60">
@@ -318,25 +383,72 @@ export function RhythmTrainer({
         </div>
       </div>
 
-      {/* BPM Control + Speed Trainer */}
+      {/* BPM Control + Tap Tempo + Swing + Speed Trainer */}
       <div className="grid grid-cols-1 gap-3 border-t border-zinc-100 pt-3.5 dark:border-zinc-800/80 lg:grid-cols-12 lg:items-center">
-        {/* Manual BPM Slider */}
-        <div className="flex items-center gap-3 lg:col-span-5">
-          <span className="shrink-0 text-[13px] font-semibold text-zinc-700 dark:text-zinc-300">
-            {t.rhythm.tempo}
-          </span>
-          <input
-            type="range"
-            aria-label={t.rhythm.bpmAria}
-            min={45}
-            max={160}
-            value={bpm}
-            onChange={(e) => onBpmChange(Number(e.target.value))}
-            className="h-2 min-w-0 flex-1 cursor-pointer accent-emerald-600 dark:accent-emerald-400"
-          />
-          <span className="min-w-[72px] text-right text-[15px] font-bold tabular-nums text-zinc-900 dark:text-zinc-100">
-            {bpm} BPM
-          </span>
+        {/* Manual BPM Slider + Tap Tempo + Swing */}
+        <div className="space-y-2 lg:col-span-5">
+          <div className="flex items-center gap-2.5">
+            <span className="shrink-0 text-[13px] font-semibold text-zinc-700 dark:text-zinc-300">
+              {t.rhythm.tempo}
+            </span>
+            <input
+              type="range"
+              aria-label={t.rhythm.bpmAria}
+              min={45}
+              max={160}
+              value={bpm}
+              onChange={(e) => onBpmChange(Number(e.target.value))}
+              className="h-2 min-w-0 flex-1 cursor-pointer accent-emerald-600 dark:accent-emerald-400"
+            />
+            <span className="min-w-[68px] text-right font-mono text-[14px] font-bold tabular-nums text-zinc-900 dark:text-zinc-100">
+              {bpm} BPM
+            </span>
+            <button
+              type="button"
+              onClick={handleTapTempo}
+              title={tx.rhythmExtras.tapTempoTitle}
+              className={`inline-flex shrink-0 items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-bold transition-all ${
+                tapPulse
+                  ? 'scale-95 border-emerald-500 bg-emerald-500 text-white'
+                  : 'border-zinc-200 bg-zinc-50 text-zinc-700 hover:border-emerald-300 hover:text-emerald-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300'
+              }`}
+            >
+              <Hand className="h-3 w-3" />
+              {tx.rhythmExtras.tapTempo}
+            </button>
+          </div>
+          {activePattern.timeSignature !== '6/8' && (
+            <div className="flex items-center gap-2 text-[11px]">
+              <span className="font-semibold text-zinc-500 dark:text-zinc-400">
+                {tx.rhythmExtras.swingLabel}
+              </span>
+              <div className="inline-flex rounded-lg bg-zinc-100 p-0.5 dark:bg-zinc-800/80">
+                {(
+                  [
+                    { val: 0.5, label: tx.rhythmExtras.swingStraight },
+                    { val: 0.58, label: tx.rhythmExtras.swingLight },
+                    { val: 0.66, label: tx.rhythmExtras.swingShuffle },
+                  ] as const
+                ).map((sw) => {
+                  const active = Math.abs(swingRatio - sw.val) < 0.02;
+                  return (
+                    <button
+                      key={sw.val}
+                      type="button"
+                      onClick={() => onSwingRatioChange(sw.val)}
+                      className={`rounded-md px-2 py-0.5 font-semibold transition-colors ${
+                        active
+                          ? 'bg-white text-emerald-700 shadow-2xs dark:bg-zinc-900 dark:text-emerald-300'
+                          : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
+                      }`}
+                    >
+                      {sw.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Speed Trainer Configuration */}

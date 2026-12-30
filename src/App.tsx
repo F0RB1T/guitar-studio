@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   AnnotationMode,
   CagedShapeId,
@@ -9,6 +9,7 @@ import type {
   ScaleType,
   SpeedTrainerConfig,
   ThemePreference,
+  VoicingStrategy,
   WorkspaceTab,
 } from './types';
 import { CHORD_DB } from './data/chords';
@@ -23,6 +24,19 @@ import { shouldUseFlatsForConcertKey } from './data/musicTheory';
 import { RHYTHM_PATTERNS } from './data/rhythms';
 import { audioEngine } from './engine/audioEngine';
 import { analyzeTransition, optimizeProgressionCircularDP } from './engine/kinematics';
+import { loadAndRegisterCustomChords } from './engine/chordIdentifier';
+import {
+  buildHalfBarTimeline,
+  computeSwungStepDuration,
+  useWakeLock,
+} from './engine/practiceHelpers';
+import { decodeShareHash, encodeShareHash } from './engine/shareCodec';
+import {
+  getLocalDateKey,
+  loadPracticeStats,
+  recordPracticeTick,
+  subscribePracticeStats,
+} from './engine/practiceTracker';
 import { HeaderBar } from './components/HeaderBar';
 import { CapoPanel } from './components/CapoPanel';
 import { ProgressionView } from './components/ProgressionView';
@@ -30,10 +44,35 @@ import { PairView } from './components/PairView';
 import { DynamicFretboard } from './components/DynamicFretboard';
 import { BreakdownPanel } from './components/BreakdownPanel';
 import { RhythmTrainer } from './components/RhythmTrainer';
-import { RhythmLab } from './components/RhythmLab';
-import { SpiderTrainer } from './components/SpiderTrainer';
-import { ScalesStudio } from './components/ScalesStudio';
+import { MobileNavDock } from './components/MobileNavDock';
+import { PrintableSheet } from './components/PrintableSheet';
 import { useI18n } from './i18n/context';
+
+// Lazy-load heavy workspaces & studio modals to eliminate monolithic bundle warning
+const RhythmLab = lazy(() =>
+  import('./components/RhythmLab').then((m) => ({ default: m.RhythmLab }))
+);
+const SpiderTrainer = lazy(() =>
+  import('./components/SpiderTrainer').then((m) => ({ default: m.SpiderTrainer }))
+);
+const ScalesStudio = lazy(() =>
+  import('./components/ScalesStudio').then((m) => ({ default: m.ScalesStudio }))
+);
+const TunerModal = lazy(() =>
+  import('./components/TunerModal').then((m) => ({ default: m.TunerModal }))
+);
+const CustomChordModal = lazy(() =>
+  import('./components/CustomChordModal').then((m) => ({ default: m.CustomChordModal }))
+);
+const PracticeStatsModal = lazy(() =>
+  import('./components/PracticeStatsModal').then((m) => ({ default: m.PracticeStatsModal }))
+);
+const ShortcutsModal = lazy(() =>
+  import('./components/ShortcutsModal').then((m) => ({ default: m.ShortcutsModal }))
+);
+
+// Hydrate any user-saved custom chords into CHORD_DB before initial render
+loadAndRegisterCustomChords();
 
 const STORAGE_KEY_PLAYLISTS = 'guitar-studio:playlists:v1';
 const STORAGE_KEY_THEME = 'guitar-studio:theme:v1';
@@ -143,9 +182,32 @@ export function App() {
     return undefined;
   }, [themePreference]);
 
-  // Global Navigation & Annotation State
+  // Global Navigation, Stage Mode & Studio Modal State
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('progression');
   const [annotationMode, setAnnotationMode] = useState<AnnotationMode>('finger');
+  const [stageMode, setStageMode] = useState<boolean>(false);
+  const [tunerOpen, setTunerOpen] = useState<boolean>(false);
+  const [customChordOpen, setCustomChordOpen] = useState<boolean>(false);
+  const [statsOpen, setStatsOpen] = useState<boolean>(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState<boolean>(false);
+  const [shareCopied, setShareCopied] = useState<boolean>(false);
+  const [voicingStrategy, setVoicingStrategy] = useState<VoicingStrategy>('smooth');
+
+  // Active playback tracking from child workspaces (for Wake Lock & Practice Stats)
+  const [childPlayback, setChildPlayback] = useState<{ active: boolean; bpm: number }>({
+    active: false,
+    bpm: 84,
+  });
+  const [todayPracticeMins, setTodayPracticeMins] = useState<number>(() => {
+    const s = loadPracticeStats();
+    return Math.round((s.byDate[getLocalDateKey()] ?? 0) / 60);
+  });
+
+  useEffect(() => {
+    return subscribePracticeStats((s) => {
+      setTodayPracticeMins(Math.round((s.byDate[getLocalDateKey()] ?? 0) / 60));
+    });
+  }, []);
 
   // Key & Capo State (shared between Progression & Pair workspaces)
   const [keyId, setKeyId] = useState<string>('C');
@@ -186,6 +248,9 @@ export function App() {
     useState<string>('__live_queue__');
   const [bpm, setBpm] = useState<number>(84);
   const [metronomeOn, setMetronomeOn] = useState<boolean>(true);
+  const [countInEnabled, setCountInEnabled] = useState<boolean>(false);
+  const [countInBeat, setCountInBeat] = useState<number | null>(null);
+  const [swingRatio, setSwingRatio] = useState<number>(0.5);
   const [isLoopPlaying, setIsLoopPlaying] = useState<boolean>(false);
   const [currentStepIdx, setCurrentStepIdx] = useState<number>(0);
   const [playingSlotIdx, setPlayingSlotIdx] = useState<number | null>(null);
@@ -216,8 +281,66 @@ export function App() {
     keyDef.mode
   );
 
-  // Circular DP optimization for the current progression
-  const dpResult = useMemo(() => optimizeProgressionCircularDP(slots), [slots]);
+  // Circular DP optimization for the current progression (strategy-aware)
+  const dpResult = useMemo(
+    () => optimizeProgressionCircularDP(slots, voicingStrategy),
+    [slots, voicingStrategy]
+  );
+
+  // Hydrate shared state from URL hash (#gs=...) on initial load
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.location.hash.startsWith('#gs=')) return;
+    const shared = decodeShareHash(window.location.hash);
+    if (!shared) return;
+    const validKey = KEY_MODE_DB[shared.keyId] ? shared.keyId : 'C';
+    const kd = KEY_MODE_DB[validKey];
+    setKeyId(validKey);
+    setCapoFret(Math.max(0, Math.min(9, shared.capo || 0)));
+    setBpm(Math.max(45, Math.min(180, shared.bpm || 84)));
+    if (RHYTHM_PATTERNS.some((p) => p.id === shared.pat)) {
+      setPatternId(shared.pat);
+    }
+    const hydratedSlots: ProgressionSlot[] = shared.slots
+      .filter(([cid]) => Boolean(CHORD_DB[cid]))
+      .map(([cid, vIdx, dur], i) => {
+        const inferred = inferChordDegreeInKey(cid, kd);
+        return {
+          uid: `shared-${i}-${cid}-${Date.now()}`,
+          chordId: cid,
+          voicingIdx: Math.max(0, vIdx || 0),
+          degree: inferred.degree,
+          func: inferred.func,
+          durationBars: dur === 0.5 ? 0.5 : 1,
+        };
+      });
+    if (hydratedSlots.length >= 2) {
+      setSlots(hydratedSlots);
+      setProgressionOrigin('custom');
+    }
+    if (shared.pair && CHORD_DB[shared.pair[0]] && CHORD_DB[shared.pair[2]]) {
+      setPairFromChordId(shared.pair[0]);
+      setPairFromVoicingIdx(shared.pair[1] || 0);
+      setPairToChordId(shared.pair[2]);
+      setPairToVoicingIdx(shared.pair[3] || 0);
+    }
+    if (shared.tab) {
+      setActiveTab(shared.tab);
+    }
+  }, []);
+
+  const anyPracticeActive = isLoopPlaying || isPlayingSequence || childPlayback.active;
+  const wakeLockActive = useWakeLock(anyPracticeActive);
+
+  // Passively record active practice time & peak BPM every 5s
+  useEffect(() => {
+    if (!anyPracticeActive) return;
+    const id = window.setInterval(() => {
+      const activeBpm =
+        activeTab === 'progression' || activeTab === 'pair' ? bpm : childPlayback.bpm;
+      recordPracticeTick(activeTab, 5, activeBpm);
+    }, 5000);
+    return () => window.clearInterval(id);
+  }, [anyPracticeActive, activeTab, bpm, childPlayback.bpm]);
 
   // Determine active From/To chord & voicing displayed on DynamicFretboard + BreakdownPanel
   const safeBridgeIdx = slots.length > 0 ? Math.min(activeBridgeIdx, slots.length - 1) : 0;
@@ -303,6 +426,7 @@ export function App() {
   // Stop all playback cleanly when switching Workspace Tab (Audio State Isolation)
   const stopLoopPlayback = useCallback(() => {
     setIsLoopPlaying(false);
+    setCountInBeat(null);
     setPlayingSlotIdx(null);
     setPrepWarning(false);
     setCurrentStepIdx(0);
@@ -451,9 +575,9 @@ export function App() {
     runBridge(0);
   };
 
-  // Refs for live rhythm loop scheduler
+  // Refs for live rhythm loop lookahead scheduler
   const loopStateRef = useRef({
-    barChordIdx: 0,
+    halfBarCounter: 0,
     stepInBar: 0,
     loopsDone: 0,
   });
@@ -468,6 +592,8 @@ export function App() {
     capoFret,
     pickingRule,
     metronomeOn,
+    countInEnabled,
+    swingRatio,
     speedConfig,
     bpm,
     slowMotion,
@@ -482,151 +608,327 @@ export function App() {
     capoFret,
     pickingRule,
     metronomeOn,
+    countInEnabled,
+    swingRatio,
     speedConfig,
     bpm,
     slowMotion,
   };
 
-  // Rhythm + Speed Trainer Loop Effect
+  // Drift-free Web Audio Lookahead Scheduler (with 4-beat Count-in, Swing %, and Half-Bar Split Chords)
   useEffect(() => {
     if (!isLoopPlaying || (activeTab !== 'progression' && activeTab !== 'pair')) return;
 
+    const ctx = audioEngine.ensureReady();
+    if (!ctx) return;
+
     const pattern = RHYTHM_PATTERNS.find((p) => p.id === patternId) ?? RHYTHM_PATTERNS[0];
-    const stepMs = (60 / bpm / pattern.stepsPerBeat) * 1000;
+    const isCompound = pattern.timeSignature === '6/8';
+    const halfStepBoundary = Math.floor(pattern.steps.length / 2);
+    const uiTimers = new Set<number>();
 
-    const tick = () => {
-      const ref = liveRefs.current;
-      const isPairMode = ref.activeTab === 'pair';
-      const totalChordsInLoop = isPairMode ? 2 : Math.max(1, ref.slots.length);
+    let nextTime = ctx.currentTime + 0.05;
 
-      const chordIdx = loopStateRef.current.barChordIdx % totalChordsInLoop;
-      const stepIdx = loopStateRef.current.stepInBar % pattern.steps.length;
-      const step = pattern.steps[stepIdx];
-
-      setCurrentStepIdx(stepIdx);
-
-      // Determine active voicing for this bar
-      let curVoicing = CHORD_DB.C.voicings[0];
-      if (isPairMode) {
-        const cId = chordIdx === 0 ? ref.pairFromChordId : ref.pairToChordId;
-        const vIdx = chordIdx === 0 ? ref.pairFromVoicingIdx : ref.pairToVoicingIdx;
-        const cDef = CHORD_DB[cId] ?? CHORD_DB.D;
-        curVoicing = cDef.voicings[vIdx] ?? cDef.voicings[0];
-        if (stepIdx === 0) {
-          setProgress(chordIdx === 0 ? 0 : 1);
-        }
-      } else {
-        const slot = ref.slots[chordIdx] ?? ref.slots[0];
-        const cDef = CHORD_DB[slot.chordId] ?? CHORD_DB.C;
-        curVoicing = cDef.voicings[slot.voicingIdx] ?? cDef.voicings[0];
-        setPlayingSlotIdx(chordIdx);
-        if (stepIdx === 0) {
-          setActiveBridgeIdx(chordIdx);
-          setProgress(0);
-        }
+    // Optional 1-bar (4-beat) count-in before Bar 1 Beat 1
+    if (liveRefs.current.countInEnabled && loopStateRef.current.loopsDone === 0 && loopStateRef.current.stepInBar === 0 && loopStateRef.current.halfBarCounter === 0) {
+      const beatSec = 60 / liveRefs.current.bpm;
+      for (let b = 0; b < 4; b++) {
+        const beatTime = nextTime + b * beatSec;
+        audioEngine.playClick(b === 0, beatTime);
+        const tid = window.setTimeout(() => {
+          uiTimers.delete(tid);
+          setCountInBeat(b + 1);
+        }, Math.max(0, (beatTime - ctx.currentTime) * 1000));
+        uiTimers.add(tid);
       }
+      const clearTid = window.setTimeout(() => {
+        uiTimers.delete(clearTid);
+        setCountInBeat(null);
+      }, Math.max(0, (nextTime + 4 * beatSec - ctx.currentTime) * 1000));
+      uiTimers.add(clearTid);
+      nextTime += 4 * beatSec;
+    }
 
-      // Trigger metronome on beat boundaries
-      if (ref.metronomeOn && stepIdx % pattern.stepsPerBeat === 0) {
-        audioEngine.playClick(stepIdx === 0);
-      }
+    const scheduleLookahead = () => {
+      const now = ctx.currentTime;
+      while (nextTime < now + 0.11) {
+        const ref = liveRefs.current;
+        const isPairMode = ref.activeTab === 'pair';
+        const timeline = isPairMode ? [0, 0, 1, 1] : buildHalfBarTimeline(ref.slots);
+        const totalHalfBars = Math.max(1, timeline.length);
 
-      // Play guitar audio + light up SVG fretboard strings
-      const pickDir = ref.pickingRule === 'economy' ? step.economyDir : step.alternateDir;
-      if (step.type === 'strum' && pickDir !== 'rest') {
-        const strummed = audioEngine.strumChord(curVoicing, ref.capoFret, {
-          direction: pickDir,
-          range: step.strumRange ?? 'full',
-          accent: step.accent,
-          spreadMs: 16,
-        });
-        flashStrings(strummed);
-      } else if (step.type === 'mute') {
-        audioEngine.playMutedChunk(step.accent ?? true);
-        flashStrings([0, 1, 2, 3, 4, 5].filter((s) => curVoicing.frets[s] !== null));
-      } else if (step.type === 'pluck') {
-        if (step.pluckTargets && step.pluckTargets.length > 0) {
-          const played = audioEngine.pluckVoicingStrings(
-            curVoicing,
-            ref.capoFret,
-            step.pluckTargets,
-            step.accent
-          );
-          if (played.length > 0) flashStrings(played);
-        } else if (step.pluckTarget) {
-          const pluckedStr = audioEngine.pluckVoicingString(
-            curVoicing,
-            ref.capoFret,
-            step.pluckTarget,
-            step.accent
-          );
-          if (pluckedStr !== null) {
-            flashStrings([pluckedStr]);
+        const stepIdx = loopStateRef.current.stepInBar % pattern.steps.length;
+        const halfOffset = stepIdx >= halfStepBoundary ? 1 : 0;
+        const curHalfIdx = (loopStateRef.current.halfBarCounter + halfOffset) % totalHalfBars;
+        const nextHalfIdx = (curHalfIdx + 1) % totalHalfBars;
+        const chordIdx = timeline[curHalfIdx] ?? 0;
+        const nextChordIdx = timeline[nextHalfIdx] ?? 0;
+        const step = pattern.steps[stepIdx];
+
+        const baseStepSec = 60 / ref.bpm / pattern.stepsPerBeat;
+        const stepDurationSec = computeSwungStepDuration(
+          stepIdx,
+          baseStepSec,
+          ref.swingRatio,
+          isCompound
+        );
+
+        let curVoicing = CHORD_DB.C.voicings[0];
+        if (isPairMode) {
+          const cId = chordIdx === 0 ? ref.pairFromChordId : ref.pairToChordId;
+          const vIdx = chordIdx === 0 ? ref.pairFromVoicingIdx : ref.pairToVoicingIdx;
+          const cDef = CHORD_DB[cId] ?? CHORD_DB.D;
+          curVoicing = cDef.voicings[vIdx] ?? cDef.voicings[0];
+        } else {
+          const slot = ref.slots[chordIdx] ?? ref.slots[0];
+          const cDef = CHORD_DB[slot.chordId] ?? CHORD_DB.C;
+          curVoicing = cDef.voicings[slot.voicingIdx] ?? cDef.voicings[0];
+        }
+
+        // Schedule exact Web Audio metronome click
+        if (ref.metronomeOn && stepIdx % pattern.stepsPerBeat === 0) {
+          audioEngine.playClick(stepIdx === 0, nextTime);
+        }
+
+        // Schedule exact Web Audio guitar strum/pluck/mute
+        const pickDir = ref.pickingRule === 'economy' ? step.economyDir : step.alternateDir;
+        let struckStrings: number[] = [];
+        if (step.type === 'strum' && pickDir !== 'rest') {
+          struckStrings = audioEngine.strumChord(curVoicing, ref.capoFret, {
+            direction: pickDir,
+            range: step.strumRange ?? 'full',
+            accent: step.accent,
+            spreadMs: 16,
+            startAt: nextTime,
+          });
+        } else if (step.type === 'mute') {
+          audioEngine.playMutedChunk(step.accent ?? true, nextTime);
+          struckStrings = [0, 1, 2, 3, 4, 5].filter((s) => curVoicing.frets[s] !== null);
+        } else if (step.type === 'pluck') {
+          if (step.pluckTargets && step.pluckTargets.length > 0) {
+            struckStrings = audioEngine.pluckVoicingStrings(
+              curVoicing,
+              ref.capoFret,
+              step.pluckTargets,
+              step.accent,
+              nextTime
+            );
+          } else if (step.pluckTarget) {
+            const pluckedStr = audioEngine.pluckVoicingString(
+              curVoicing,
+              ref.capoFret,
+              step.pluckTarget,
+              step.accent,
+              nextTime
+            );
+            if (pluckedStr !== null) struckStrings = [pluckedStr];
           }
         }
-      }
 
-      // Final beat preparation warning + advance finger animation into the upcoming chord
-      const prepStartStep = Math.max(0, pattern.steps.length - pattern.stepsPerBeat);
-      if (stepIdx >= prepStartStep) {
-        setPrepWarning(true);
-        if (stepIdx === prepStartStep) {
-          const animDuration = Math.max(180, stepMs * pattern.stepsPerBeat * 0.92);
+        // Determine if this half-bar ends with a chord change
+        const isChordChangingAtHalfEnd = nextChordIdx !== chordIdx;
+        const halfEndStep = halfOffset === 0 ? halfStepBoundary : pattern.steps.length;
+        const prepStartStep = Math.max(
+          halfOffset === 0 ? 0 : halfStepBoundary,
+          halfEndStep - pattern.stepsPerBeat
+        );
+        const isAtChordStart = stepIdx === 0 || (stepIdx === halfStepBoundary && chordIdx !== timeline[(curHalfIdx - 1 + totalHalfBars) % totalHalfBars]);
+
+        // Schedule synchronized visual updates aligned to `nextTime`
+        const delayMs = Math.max(0, (nextTime - now) * 1000);
+        const capturedStruck = struckStrings;
+        const capturedBaseStepMs = baseStepSec * 1000;
+        const tid = window.setTimeout(() => {
+          uiTimers.delete(tid);
+          setCurrentStepIdx(stepIdx);
+          if (capturedStruck.length > 0) flashStrings(capturedStruck);
+
           if (isPairMode) {
-            triggerSmoothTransition(chordIdx === 0 ? 0 : 1, chordIdx === 0 ? 1 : 0, animDuration);
+            if (isAtChordStart) setProgress(chordIdx === 0 ? 0 : 1);
           } else {
-            triggerSmoothTransition(0, 1, animDuration);
+            setPlayingSlotIdx(chordIdx);
+            if (isAtChordStart) {
+              setActiveBridgeIdx(chordIdx);
+              setProgress(0);
+            }
           }
-        }
-      } else {
-        setPrepWarning(false);
-      }
 
-      // Advance step & bar counters
-      const nextStep = stepIdx + 1;
-      if (nextStep >= pattern.steps.length) {
-        loopStateRef.current.stepInBar = 0;
-        const nextChord = chordIdx + 1;
-        if (nextChord >= totalChordsInLoop) {
-          loopStateRef.current.barChordIdx = 0;
-          loopStateRef.current.loopsDone += 1;
-          const done = loopStateRef.current.loopsDone;
-          setCompletedLoops(done);
+          if (isChordChangingAtHalfEnd && stepIdx >= prepStartStep && stepIdx < halfEndStep) {
+            setPrepWarning(true);
+            if (stepIdx === prepStartStep) {
+              const animDuration = Math.max(180, capturedBaseStepMs * pattern.stepsPerBeat * 0.92);
+              if (isPairMode) {
+                triggerSmoothTransition(chordIdx === 0 ? 0 : 1, chordIdx === 0 ? 1 : 0, animDuration);
+              } else {
+                triggerSmoothTransition(0, 1, animDuration);
+              }
+            }
+          } else {
+            setPrepWarning(false);
+          }
+        }, delayMs);
+        uiTimers.add(tid);
 
-          // Speed Trainer ramp-up
-          if (
-            ref.speedConfig.enabled &&
-            done % ref.speedConfig.everyLoops === 0 &&
-            ref.bpm < ref.speedConfig.targetBpm
-          ) {
-            setBpm((cur) => Math.min(ref.speedConfig.targetBpm, cur + ref.speedConfig.increment));
+        // Advance step & half-bar counters
+        const nextStep = stepIdx + 1;
+        if (nextStep >= pattern.steps.length) {
+          loopStateRef.current.stepInBar = 0;
+          const nextHalfCounter = loopStateRef.current.halfBarCounter + 2;
+          if (nextHalfCounter >= totalHalfBars) {
+            loopStateRef.current.halfBarCounter = nextHalfCounter % totalHalfBars;
+            loopStateRef.current.loopsDone += 1;
+            const done = loopStateRef.current.loopsDone;
+            const loopTid = window.setTimeout(() => {
+              uiTimers.delete(loopTid);
+              setCompletedLoops(done);
+              if (
+                ref.speedConfig.enabled &&
+                done % ref.speedConfig.everyLoops === 0 &&
+                ref.bpm < ref.speedConfig.targetBpm
+              ) {
+                setBpm((cur) => Math.min(ref.speedConfig.targetBpm, cur + ref.speedConfig.increment));
+              }
+            }, delayMs);
+            uiTimers.add(loopTid);
+          } else {
+            loopStateRef.current.halfBarCounter = nextHalfCounter;
           }
         } else {
-          loopStateRef.current.barChordIdx = nextChord;
+          loopStateRef.current.stepInBar = nextStep;
         }
-      } else {
-        loopStateRef.current.stepInBar = nextStep;
+
+        nextTime += stepDurationSec;
       }
     };
 
-    tick();
-    const intervalId = window.setInterval(tick, stepMs);
-    return () => window.clearInterval(intervalId);
+    scheduleLookahead();
+    const intervalId = window.setInterval(scheduleLookahead, 25);
+    return () => {
+      window.clearInterval(intervalId);
+      uiTimers.forEach((tid) => window.clearTimeout(tid));
+      uiTimers.clear();
+    };
   }, [isLoopPlaying, activeTab, patternId, bpm, flashStrings, triggerSmoothTransition]);
 
-  const handleToggleLoop = () => {
+  const handleToggleLoop = useCallback(() => {
     if (isLoopPlaying) {
       stopLoopPlayback();
       return;
     }
     cancelSingleAnim();
-    loopStateRef.current = { barChordIdx: 0, stepInBar: 0, loopsDone: 0 };
+    loopStateRef.current = { halfBarCounter: 0, stepInBar: 0, loopsDone: 0 };
     setCompletedLoops(0);
     if (speedConfig.enabled) {
       setBpm(speedConfig.startBpm);
     }
     setIsLoopPlaying(true);
-  };
+  }, [isLoopPlaying, stopLoopPlayback, cancelSingleAnim, speedConfig.enabled, speedConfig.startBpm]);
+
+  // Global Conflict-Free Keyboard Shortcuts (Space, Arrows, [/], M, C, F, T, ?, Esc)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const inInput =
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable);
+
+      if (e.key === 'Escape') {
+        if (tunerOpen || customChordOpen || statsOpen || shortcutsOpen) {
+          setTunerOpen(false);
+          setCustomChordOpen(false);
+          setStatsOpen(false);
+          setShortcutsOpen(false);
+          return;
+        }
+        if (stageMode) {
+          setStageMode(false);
+        }
+        return;
+      }
+
+      if (inInput || e.metaKey || e.ctrlKey || e.altKey) return;
+      const modalOpen = tunerOpen || customChordOpen || statsOpen || shortcutsOpen;
+
+      if (e.key === '?') {
+        e.preventDefault();
+        setShortcutsOpen((v) => !v);
+        return;
+      }
+      if (e.key === 't' || e.key === 'T') {
+        e.preventDefault();
+        setTunerOpen((v) => !v);
+        return;
+      }
+      if (modalOpen) return;
+
+      if (e.key === 'f' || e.key === 'F') {
+        e.preventDefault();
+        setStageMode((v) => !v);
+        return;
+      }
+      if (e.key === 'm' || e.key === 'M') {
+        if (activeTab === 'progression' || activeTab === 'pair') {
+          e.preventDefault();
+          setMetronomeOn((v) => !v);
+        }
+        return;
+      }
+      if (e.key === 'c' || e.key === 'C') {
+        if (activeTab === 'progression' || activeTab === 'pair') {
+          e.preventDefault();
+          setCountInEnabled((v) => !v);
+        }
+        return;
+      }
+      if (e.key === '[') {
+        if (activeTab === 'progression' || activeTab === 'pair') {
+          e.preventDefault();
+          setBpm((b) => Math.max(45, b - 5));
+        }
+        return;
+      }
+      if (e.key === ']') {
+        if (activeTab === 'progression' || activeTab === 'pair') {
+          e.preventDefault();
+          setBpm((b) => Math.min(160, b + 5));
+        }
+        return;
+      }
+      // Space: only handle for progression & pair here (RhythmLab & SpiderTrainer manage their own Space!)
+      if (e.code === 'Space' && (activeTab === 'progression' || activeTab === 'pair')) {
+        e.preventDefault();
+        handleToggleLoop();
+        return;
+      }
+      if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && activeTab === 'progression' && slots.length > 1) {
+        e.preventDefault();
+        cancelSingleAnim();
+        setPlayingSlotIdx(null);
+        setProgress(0);
+        setActiveBridgeIdx((cur) =>
+          e.key === 'ArrowRight'
+            ? (cur + 1) % slots.length
+            : (cur - 1 + slots.length) % slots.length
+        );
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [
+    activeTab,
+    stageMode,
+    tunerOpen,
+    customChordOpen,
+    statsOpen,
+    shortcutsOpen,
+    handleToggleLoop,
+    slots.length,
+    cancelSingleAnim,
+  ]);
 
   // Progression Handlers
   const handleKeyChange = (nextKeyId: string) => {
@@ -676,6 +978,73 @@ export function App() {
     setSlots((prev) => prev.filter((_, i) => i !== slotIdx));
     setActiveBridgeIdx((cur) => Math.max(0, Math.min(cur, slots.length - 2)));
   };
+
+  const handleMoveSlot = (slotIdx: number, delta: -1 | 1) => {
+    const targetIdx = slotIdx + delta;
+    if (targetIdx < 0 || targetIdx >= slots.length) return;
+    setProgressionOrigin('custom');
+    setActivePlaylistId(null);
+    setSlots((prev) => {
+      const next = [...prev];
+      const [item] = next.splice(slotIdx, 1);
+      next.splice(targetIdx, 0, item);
+      return next;
+    });
+  };
+
+  const handleDuplicateSlot = (slotIdx: number) => {
+    if (slots.length >= SAFE_MAX_PROGRESSION_SLOTS) return;
+    const src = slots[slotIdx];
+    if (!src) return;
+    setProgressionOrigin('custom');
+    setActivePlaylistId(null);
+    setSlots((prev) => {
+      const copy: ProgressionSlot = {
+        ...src,
+        uid: `dup-${Date.now()}-${src.chordId}-${Math.random().toString(36).slice(2, 6)}`,
+      };
+      const next = [...prev];
+      next.splice(slotIdx + 1, 0, copy);
+      return next;
+    });
+  };
+
+  const handleToggleSlotDuration = (slotIdx: number) => {
+    setProgressionOrigin('custom');
+    setActivePlaylistId(null);
+    setSlots((prev) =>
+      prev.map((s, i) =>
+        i === slotIdx ? { ...s, durationBars: s.durationBars === 0.5 ? 1 : 0.5 } : s
+      )
+    );
+  };
+
+  const handleShareLink = () => {
+    const hash = encodeShareHash({
+      tab: activeTab,
+      keyId,
+      capoFret,
+      bpm,
+      patternId,
+      slots,
+      pair: [pairFromChordId, pairFromVoicingIdx, pairToChordId, pairToVoicingIdx],
+    });
+    const url = `${window.location.origin}${window.location.pathname}${hash}`;
+    window.history.replaceState(null, '', hash);
+    if (navigator.clipboard?.writeText) {
+      void navigator.clipboard.writeText(url);
+    }
+    setShareCopied(true);
+    window.setTimeout(() => setShareCopied(false), 2200);
+  };
+
+  const handlePrintSheet = () => {
+    window.print();
+  };
+
+  const handleChildPlaybackActivity = useCallback((active: boolean, childBpm: number) => {
+    setChildPlayback({ active, bpm: childBpm });
+  }, []);
 
   const handleChangeSlotVoicing = (slotIdx: number, voicingIdx: number) => {
     setProgressionOrigin('custom');
@@ -740,6 +1109,7 @@ export function App() {
         chordId: s.chordId,
         voicingIdx: s.voicingIdx,
         degree: s.degree,
+        durationBars: s.durationBars,
       })),
       createdAt: Date.now(),
     };
@@ -767,6 +1137,7 @@ export function App() {
           voicingIdx: s.voicingIdx,
           degree: s.degree || inferred.degree,
           func: inferred.func,
+          durationBars: s.durationBars,
         };
       });
     if (nextSlots.length > 0) {
@@ -802,7 +1173,8 @@ export function App() {
   }, []);
 
   return (
-    <div className="min-h-screen bg-[#f4f4f5] text-zinc-900 dark:bg-[#09090b] dark:text-zinc-100 flex flex-col transition-colors duration-200">
+    <>
+    <div className="min-h-screen bg-[#f4f4f5] text-zinc-900 dark:bg-[#09090b] dark:text-zinc-100 flex flex-col pb-20 md:pb-0 transition-colors duration-200 print:hidden">
       <HeaderBar
         activeTab={activeTab}
         onTabChange={handleTabChange}
@@ -810,19 +1182,28 @@ export function App() {
         themePreference={themePreference}
         isDark={resolvedDark}
         onThemeChange={setThemePreference}
+        stageMode={stageMode}
+        onToggleStageMode={() => setStageMode((v) => !v)}
+        onOpenTuner={() => setTunerOpen(true)}
+        onOpenStats={() => setStatsOpen(true)}
+        onOpenShortcuts={() => setShortcutsOpen(true)}
+        todayPracticeMins={todayPracticeMins}
+        wakeLockActive={wakeLockActive}
       />
 
       <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-5 sm:px-6 space-y-5">
         {/* Progression & Pair Workspaces */}
         {(activeTab === 'progression' || activeTab === 'pair') && (
           <>
-            {/* Smart Capo Transposer */}
-            <CapoPanel
-              fingeredKeyId={keyId}
-              capoFret={capoFret}
-              onApplyCapoPlan={handleApplyCapoPlan}
-              onCapoFretChange={(next) => setCapoFret(next)}
-            />
+            {/* Smart Capo Transposer (Hidden in Focus Stage Mode) */}
+            {!stageMode && (
+              <CapoPanel
+                fingeredKeyId={keyId}
+                capoFret={capoFret}
+                onApplyCapoPlan={handleApplyCapoPlan}
+                onCapoFretChange={(next) => setCapoFret(next)}
+              />
+            )}
 
             {/* Top Module Switch: Progression vs Pair */}
             {activeTab === 'progression' ? (
@@ -832,10 +1213,13 @@ export function App() {
                 capoFret={capoFret}
                 annotationMode={annotationMode}
                 isDark={resolvedDark}
+                stageMode={stageMode}
                 slots={slots}
                 activeBridgeIdx={safeBridgeIdx}
                 playingSlotIdx={playingSlotIdx}
                 dpResult={dpResult}
+                voicingStrategy={voicingStrategy}
+                onVoicingStrategyChange={setVoicingStrategy}
                 playlists={allPlaylists}
                 onSelectBridge={(idx) => {
                   cancelSingleAnim();
@@ -845,6 +1229,9 @@ export function App() {
                 }}
                 onAddChordToQueue={handleAddChordToQueue}
                 onRemoveSlot={handleRemoveSlot}
+                onMoveSlot={handleMoveSlot}
+                onDuplicateSlot={handleDuplicateSlot}
+                onToggleSlotDuration={handleToggleSlotDuration}
                 onChangeSlotVoicing={handleChangeSlotVoicing}
                 onApplyTemplate={handleApplyTemplate}
                 onApplyAiOptimal={handleApplyAiOptimal}
@@ -853,6 +1240,10 @@ export function App() {
                 onSavePlaylist={handleSavePlaylist}
                 onLoadPlaylist={handleLoadPlaylist}
                 onDeletePlaylist={handleDeletePlaylist}
+                onOpenCustomChord={() => setCustomChordOpen(true)}
+                onShareLink={handleShareLink}
+                shareCopied={shareCopied}
+                onPrintSheet={handlePrintSheet}
               />
             ) : (
               <PairView
@@ -895,6 +1286,7 @@ export function App() {
                   setPairToVoicingIdx(tV);
                   setProgress(0);
                 }}
+                onOpenCustomChord={() => setCustomChordOpen(true)}
               />
             )}
 
@@ -951,6 +1343,12 @@ export function App() {
                   onBpmChange={setBpm}
                   metronomeOn={metronomeOn}
                   onToggleMetronome={() => setMetronomeOn((v) => !v)}
+                  countInEnabled={countInEnabled}
+                  onToggleCountIn={() => setCountInEnabled((v) => !v)}
+                  countInBeat={countInBeat}
+                  swingRatio={swingRatio}
+                  onSwingRatioChange={setSwingRatio}
+                  stageMode={stageMode}
                   isPlaying={isLoopPlaying}
                   onTogglePlay={handleToggleLoop}
                   currentStepIdx={currentStepIdx}
@@ -980,69 +1378,144 @@ export function App() {
           </>
         )}
 
-        {/* Right-Hand Strumming & Arpeggio Comparison Lab Workspace */}
-        {activeTab === 'rhythm-lab' && (
-          <RhythmLab
-            keyId={keyId}
-            onKeyChange={handleKeyChange}
-            selectedTemplateId={selectedTemplateId}
-            onApplyTemplate={handleApplyTemplate}
-            progressionSlots={slots}
-            playlists={allPlaylists}
-            pairFromChordId={pairFromChordId}
-            pairFromVoicingIdx={pairFromVoicingIdx}
-            pairToChordId={pairToChordId}
-            pairToVoicingIdx={pairToVoicingIdx}
-            onChangePairFromChord={(cid) => {
-              setPairFromChordId(cid);
-              setPairFromVoicingIdx(0);
-              setProgress(0);
-            }}
-            onChangePairToChord={(cid) => {
-              setPairToChordId(cid);
-              setPairToVoicingIdx(0);
-              setProgress(0);
-            }}
-            onSwapPairChords={() => {
-              setPairFromChordId(pairToChordId);
-              setPairFromVoicingIdx(pairToVoicingIdx);
-              setPairToChordId(pairFromChordId);
-              setPairToVoicingIdx(pairFromVoicingIdx);
-              setProgress(0);
-            }}
-            capoFret={capoFret}
-            preferFlats={preferFlatsConcert}
-            isDark={resolvedDark}
-            initialCategory={rhythmLabInitCategory}
-            initialPatternId={rhythmLabInitPatternId}
-            initialChordSource={rhythmLabInitChordSource}
-            initialQueueSelection={rhythmLabInitQueueSelection}
-          />
-        )}
+        {/* Lazy-loaded Heavy Workspaces */}
+        <Suspense
+          fallback={
+            <div className="flex min-h-[420px] items-center justify-center rounded-2xl border border-zinc-200/80 bg-white/80 dark:border-zinc-800 dark:bg-[#141417]">
+              <div className="h-7 w-7 animate-spin rounded-full border-2 border-emerald-500 border-t-transparent" />
+            </div>
+          }
+        >
+          {activeTab === 'rhythm-lab' && (
+            <RhythmLab
+              keyId={keyId}
+              onKeyChange={handleKeyChange}
+              selectedTemplateId={selectedTemplateId}
+              onApplyTemplate={handleApplyTemplate}
+              progressionSlots={slots}
+              playlists={allPlaylists}
+              pairFromChordId={pairFromChordId}
+              pairFromVoicingIdx={pairFromVoicingIdx}
+              pairToChordId={pairToChordId}
+              pairToVoicingIdx={pairToVoicingIdx}
+              onChangePairFromChord={(cid) => {
+                setPairFromChordId(cid);
+                setPairFromVoicingIdx(0);
+                setProgress(0);
+              }}
+              onChangePairToChord={(cid) => {
+                setPairToChordId(cid);
+                setPairToVoicingIdx(0);
+                setProgress(0);
+              }}
+              onSwapPairChords={() => {
+                setPairFromChordId(pairToChordId);
+                setPairFromVoicingIdx(pairToVoicingIdx);
+                setPairToChordId(pairFromChordId);
+                setPairToVoicingIdx(pairFromVoicingIdx);
+                setProgress(0);
+              }}
+              capoFret={capoFret}
+              preferFlats={preferFlatsConcert}
+              isDark={resolvedDark}
+              stageMode={stageMode}
+              onPlaybackActivityChange={handleChildPlaybackActivity}
+              initialCategory={rhythmLabInitCategory}
+              initialPatternId={rhythmLabInitPatternId}
+              initialChordSource={rhythmLabInitChordSource}
+              initialQueueSelection={rhythmLabInitQueueSelection}
+            />
+          )}
 
-        {/* Left-Hand Light-Touch Spider Walk & Finger Independence Workspace */}
-        {activeTab === 'spider' && <SpiderTrainer isDark={resolvedDark} />}
+          {activeTab === 'spider' && (
+            <SpiderTrainer
+              isDark={resolvedDark}
+              onPlaybackActivityChange={handleChildPlaybackActivity}
+            />
+          )}
 
-        {/* CAGED 5-Shape Scales Workspace */}
-        {activeTab === 'scales' && (
-          <ScalesStudio
-            annotationMode={annotationMode}
-            onAnnotationChange={setAnnotationMode}
-            majorRootPc={scaleMajorRootPc}
-            onMajorRootPcChange={setScaleMajorRootPc}
-            shapeId={scaleShapeId}
-            onShapeIdChange={setScaleShapeId}
-            scaleType={scaleType}
-            onScaleTypeChange={setScaleType}
-            isDark={resolvedDark}
-          />
-        )}
+          {activeTab === 'scales' && (
+            <ScalesStudio
+              annotationMode={annotationMode}
+              onAnnotationChange={setAnnotationMode}
+              majorRootPc={scaleMajorRootPc}
+              onMajorRootPcChange={setScaleMajorRootPc}
+              shapeId={scaleShapeId}
+              onShapeIdChange={setScaleShapeId}
+              scaleType={scaleType}
+              onScaleTypeChange={setScaleType}
+              isDark={resolvedDark}
+              progressionSlots={slots}
+              capoFret={capoFret}
+              onPlaybackActivityChange={handleChildPlaybackActivity}
+            />
+          )}
+        </Suspense>
       </main>
 
-      <footer className="border-t border-zinc-200/80 bg-white/70 py-3.5 text-center text-[13px] text-zinc-500 dark:border-zinc-800/80 dark:bg-[#141417]/75 dark:text-zinc-400">
-        {t.footer}
-      </footer>
+      {!stageMode && (
+        <footer className="border-t border-zinc-200/80 bg-white/70 py-3.5 text-center text-[13px] text-zinc-500 dark:border-zinc-800/80 dark:bg-[#141417]/75 dark:text-zinc-400">
+          {t.footer}
+        </footer>
+      )}
+
+      {/* Mobile Bottom 5-Workspace Dock */}
+      <MobileNavDock activeTab={activeTab} onTabChange={handleTabChange} />
+
+      {/* Studio Modals (Lazy-loaded on demand) */}
+      <Suspense fallback={null}>
+        {tunerOpen && <TunerModal onClose={() => setTunerOpen(false)} />}
+        {customChordOpen && (
+          <CustomChordModal
+            capoFret={capoFret}
+            preferFlats={preferFlatsConcert}
+            onAddToProgression={(cid, vIdx) => {
+              if (slots.length >= SAFE_MAX_PROGRESSION_SLOTS) return;
+              const inferred = inferChordDegreeInKey(cid, keyDef);
+              setProgressionOrigin('custom');
+              setActivePlaylistId(null);
+              setSlots((prev) => [
+                ...prev,
+                {
+                  uid: `custom-${Date.now()}-${cid}`,
+                  chordId: cid,
+                  voicingIdx: vIdx,
+                  degree: inferred.degree,
+                  func: inferred.func,
+                },
+              ]);
+            }}
+            onSetPairTarget={(cid, vIdx) => {
+              setPairToChordId(cid);
+              setPairToVoicingIdx(vIdx);
+              setProgress(0);
+            }}
+            onClose={() => setCustomChordOpen(false)}
+          />
+        )}
+        {statsOpen && (
+          <PracticeStatsModal
+            onBackupRestored={() => {
+              setUserPlaylists(loadUserPlaylists());
+              loadAndRegisterCustomChords();
+            }}
+            onClose={() => setStatsOpen(false)}
+          />
+        )}
+        {shortcutsOpen && <ShortcutsModal onClose={() => setShortcutsOpen(false)} />}
+      </Suspense>
     </div>
+
+    {/* Printable A4 Lead Sheet (Visible only in @media print) */}
+    <PrintableSheet
+      keyId={keyId}
+      capoFret={capoFret}
+      bpm={bpm}
+      patternId={patternId}
+      annotationMode={annotationMode}
+      slots={slots}
+    />
+    </>
   );
 }
 

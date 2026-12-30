@@ -5,9 +5,15 @@ import type {
   FingerTransitionDetail,
   ProgressionSlot,
   TransitionAnalysis,
+  VoicingStrategy,
 } from '../types';
 import { CHORD_DB } from '../data/chords';
-import { FINGER_DISPLAY_NAME, FINGER_ORDER, stringIdxToNumber } from '../data/musicTheory';
+import {
+  FINGER_DISPLAY_NAME,
+  FINGER_ORDER,
+  getVoicingMidis,
+  stringIdxToNumber,
+} from '../data/musicTheory';
 
 /** Extract canonical position per finger (handling barres cleanly) */
 export function extractFingerPositions(voicing: ChordVoicing): Partial<Record<FingerId, FingerPosition>> {
@@ -296,9 +302,11 @@ export interface CircularDPOptimizationResult {
 /**
  * Circular Dynamic Programming (环形 DP) over a chord progression loop.
  * Optimizes sum of all adjacent transitions INCLUDING wrap-around (last -> first).
+ * Supports 3 ergonomic/musical strategies: 'smooth' | 'beginner' (no-barre preference) | 'voiceLeading'.
  */
 export function optimizeProgressionCircularDP(
-  slots: ProgressionSlot[]
+  slots: ProgressionSlot[],
+  strategy: VoicingStrategy = 'smooth'
 ): CircularDPOptimizationResult {
   const n = slots.length;
   if (n === 0) {
@@ -338,15 +346,34 @@ export function optimizeProgressionCircularDP(
     currentTransitions.reduce((acc, t) => acc + t.score, 0) / currentTransitions.length
   );
 
-  // Small ergonomic tie-breaker favoring practical open/light voicings when transition scores tie
+  // Strategy-aware ergonomic & musical tie-breaker
   const voicingComfortBonus = (v: ChordVoicing): number => {
     let bonus = 0;
-    const hasBarre = Boolean(v.barres && v.barres.some((b) => b.toString - b.fromString >= 4));
-    if (!hasBarre) bonus += 1.2;
-    if (v.tags?.includes('顺滑')) bonus += 0.8;
+    const hasFullBarre = Boolean(v.barres && v.barres.some((b) => b.toString - b.fromString >= 4));
+    const hasSmallBarre = Boolean(v.barres && v.barres.length > 0 && !hasFullBarre);
     const maxFret = Math.max(0, ...v.frets.filter((f): f is number => f !== null));
+    const openCount = v.frets.filter((f) => f === 0).length;
+
+    if (strategy === 'beginner') {
+      if (hasFullBarre) bonus -= 24;
+      else if (hasSmallBarre) bonus -= 4;
+      else bonus += 8;
+      bonus += openCount * 2.2;
+      if (maxFret <= 4) bonus += 5;
+      else if (maxFret >= 7) bonus -= 10;
+      return bonus;
+    }
+
+    if (!hasFullBarre) bonus += 1.2;
+    if (v.tags?.includes('顺滑')) bonus += 0.8;
     if (maxFret <= 5) bonus += 0.6;
     return bonus;
+  };
+
+  const getTopMidi = (v: ChordVoicing): number => {
+    const midis = getVoicingMidis(v, 0);
+    if (midis.length === 0) return 60;
+    return Math.max(...midis.map((m) => m.midi));
   };
 
   // Precompute pairwise score matrices M[i][u][v] for edge i -> (i+1)%n
@@ -356,9 +383,20 @@ export function optimizeProgressionCircularDP(
     const mat: number[][] = [];
     for (let u = 0; u < voicingLists[i].length; u++) {
       const row: number[] = [];
+      const topU = strategy === 'voiceLeading' ? getTopMidi(voicingLists[i][u]) : 0;
       for (let v = 0; v < voicingLists[next].length; v++) {
         const analysis = analyzeTransition(voicingLists[i][u], voicingLists[next][v]);
-        row.push(analysis.score + voicingComfortBonus(voicingLists[next][v]) * 0.35);
+        const comfortWeight = strategy === 'beginner' ? 1.0 : 0.35;
+        let voiceLeadAdjust = 0;
+        if (strategy === 'voiceLeading') {
+          const topV = getTopMidi(voicingLists[next][v]);
+          const melodyLeap = Math.abs(topV - topU);
+          // Reward stepwise top-note voice leading (0..2 semitones), penalize large jumps
+          voiceLeadAdjust = melodyLeap <= 2 ? 12 - melodyLeap * 2 : -melodyLeap * 2.4;
+        }
+        row.push(
+          analysis.score + voicingComfortBonus(voicingLists[next][v]) * comfortWeight + voiceLeadAdjust
+        );
       }
       mat.push(row);
     }
@@ -424,7 +462,7 @@ export function optimizeProgressionCircularDP(
 
   const alreadyOptimal =
     slots.every((s, idx) => s.voicingIdx === bestPath[idx]) ||
-    currentAvgScore >= optimalAvgScore;
+    (strategy === 'smooth' && currentAvgScore >= optimalAvgScore);
 
   return {
     optimalVoicings: bestPath,

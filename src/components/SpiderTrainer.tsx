@@ -49,6 +49,7 @@ import { useI18n } from '../i18n/context';
 
 interface SpiderTrainerProps {
   isDark: boolean;
+  onPlaybackActivityChange?: (active: boolean, bpm: number) => void;
 }
 
 const STORAGE_KEY_SPIDER = 'guitar-studio:spider:v1';
@@ -178,7 +179,7 @@ function getStringY(strNum: number): number {
   return STRING_TOP_Y + (strNum - 1) * STRING_GAP_Y;
 }
 
-export function SpiderTrainer({ isDark }: SpiderTrainerProps) {
+export function SpiderTrainer({ isDark, onPlaybackActivityChange }: SpiderTrainerProps) {
   const { t } = useI18n();
   const initialPrefs = useMemo(() => loadSpiderPrefs(), []);
 
@@ -237,6 +238,13 @@ export function SpiderTrainer({ isDark }: SpiderTrainerProps) {
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [animTick, setAnimTick] = useState<number>(0);
   const [beatLedState, setBeatLedState] = useState<'idle' | 'accent' | 'normal'>('idle');
+
+  useEffect(() => {
+    onPlaybackActivityChange?.(isPlaying, bpm);
+    return () => {
+      onPlaybackActivityChange?.(false, bpm);
+    };
+  }, [isPlaying, bpm, onPlaybackActivityChange]);
 
   // Persist user preferences
   useEffect(() => {

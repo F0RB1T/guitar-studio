@@ -4,12 +4,13 @@
   "version": "1.0.0",
   "license": "MIT",
   "type": "module",
-  "description": "Guitar Studio — 和声转换、右手节奏律动与五大 CAGED 音阶交互式实验室",
+  "description": "Interactive web guitar practice studio for diatonic harmony, chord transition kinematics, right-hand rhythm lab, spider walk gym, CAGED chord-tone targeting, and chromatic tuning via Web Audio API.",
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "node --import ./tests/loader.mjs --test tests/core.test.ts"
   },
   "dependencies": {
     "lucide-react": "^0.511.0",

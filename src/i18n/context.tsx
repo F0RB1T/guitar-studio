@@ -12,6 +12,7 @@ import type {
   TransitionAnalysis,
 } from '../types';
 import { LOCALE_OPTIONS, UI_MESSAGES, type UiMessages } from './uiTranslations';
+import { STUDIO_EXTRA_MESSAGES, type StudioExtraMessages } from './studioExtras';
 import {
   ACTION_LABELS_I18N,
   BORROWED_DEGREE_LABEL,
@@ -63,6 +64,7 @@ export interface I18nContextValue {
   locale: Locale;
   setLocale: (locale: Locale) => void;
   t: UiMessages;
+  tx: StudioExtraMessages;
   getFingerName: (finger: FingerId) => string;
   getFuncLabel: (func: HarmonicFunction) => string;
   getActionLabel: (key: FingerActionKey) => string;
@@ -100,10 +102,12 @@ export function I18nProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<I18nContextValue>(() => {
     const t = UI_MESSAGES[locale];
+    const tx = STUDIO_EXTRA_MESSAGES[locale];
     return {
       locale,
       setLocale,
       t,
+      tx,
       getFingerName: (finger) => FINGER_NAMES_I18N[locale][finger],
       getFuncLabel: (func) => HARMONIC_FUNC_I18N[locale][func],
       getActionLabel: (key) => ACTION_LABELS_I18N[locale][key],

@@ -1,4 +1,4 @@
-import { ArrowLeftRight, Sparkles, Volume2 } from 'lucide-react';
+import { ArrowLeftRight, Sparkles, Volume2, Wand2 } from 'lucide-react';
 import { ALL_CHORD_IDS, CHORD_DB, PAIR_PRESETS } from '../data/chords';
 import { transposeChordName } from '../data/musicTheory';
 import { audioEngine } from '../engine/audioEngine';
@@ -22,6 +22,7 @@ interface PairViewProps {
     toChordId: string,
     toVoicingIdx: number
   ) => void;
+  onOpenCustomChord?: () => void;
 }
 
 export function PairView({
@@ -37,8 +38,9 @@ export function PairView({
   onChangeToVoicing,
   onSwap,
   onApplyPreset,
+  onOpenCustomChord,
 }: PairViewProps) {
-  const { t, getPairPresetText, getVoicingText } = useI18n();
+  const { t, tx, getPairPresetText, getVoicingText } = useI18n();
   const fromChord = CHORD_DB[fromChordId] ?? CHORD_DB.D;
   const toChord = CHORD_DB[toChordId] ?? CHORD_DB.Dm;
   const fromVoicing = fromChord.voicings[fromVoicingIdx] ?? fromChord.voicings[0];
@@ -54,12 +56,24 @@ export function PairView({
   return (
     <section className="space-y-4 rounded-2xl border border-zinc-200/90 bg-white p-4 shadow-xs dark:border-zinc-800 dark:bg-[#141417] sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-[15px] font-semibold text-zinc-900 dark:text-zinc-50">
-          {t.pair.title}
-        </h2>
-        <span className="text-[13px] text-zinc-500 dark:text-zinc-400">
-          {t.pair.subtitle}
-        </span>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <h2 className="text-[15px] font-semibold text-zinc-900 dark:text-zinc-50">
+            {t.pair.title}
+          </h2>
+          <span className="text-[13px] text-zinc-500 dark:text-zinc-400">
+            {t.pair.subtitle}
+          </span>
+        </div>
+        {onOpenCustomChord && (
+          <button
+            type="button"
+            onClick={onOpenCustomChord}
+            className="inline-flex items-center gap-1 rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 py-1 text-[12px] font-semibold text-zinc-700 transition-colors hover:border-emerald-300 hover:bg-emerald-50/70 hover:text-emerald-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:border-emerald-600 dark:hover:text-emerald-300"
+          >
+            <Wand2 className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+            {tx.progressionExtras.customChordBtn}
+          </button>
+        )}
       </div>
 
       {/* Start / Swap / Target Controls */}

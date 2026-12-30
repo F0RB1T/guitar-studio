@@ -9,12 +9,14 @@ import type {
 } from '../types';
 import {
   computeFretWindow,
+  fretToMidi,
   getChordDotLabel,
   STRING_NAMES_STD,
   transposeChordName,
 } from '../data/musicTheory';
 import { audioEngine } from '../engine/audioEngine';
 import { AnnotationModeSwitch } from './AnnotationModeSwitch';
+import { ChordSymbol } from './ChordSymbol';
 import { useI18n } from '../i18n/context';
 
 interface DynamicFretboardProps {
@@ -83,7 +85,7 @@ export function DynamicFretboard({
   prepChangeWarning,
   isDark,
 }: DynamicFretboardProps) {
-  const { t } = useI18n();
+  const { t, tx } = useI18n();
   const { startFret, endFret, isHighPosition } = computeFretWindow([fromVoicing, toVoicing], 5);
   const numFrets = Math.max(5, endFret - startFret + 1);
   const fretW = BOARD_W / numFrets;
@@ -253,17 +255,17 @@ export function DynamicFretboard({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2.5">
           <h2 className="text-[16px] font-bold tracking-tight text-zinc-900 dark:text-zinc-50">
-            <span>{fromChord.name}</span>
+            <ChordSymbol name={fromChord.name} />
             {fromConcertName && (
               <span className="ml-1 text-[13px] font-semibold text-amber-700 dark:text-amber-400">
-                ({fromConcertName})
+                (<ChordSymbol name={fromConcertName} />)
               </span>
             )}
             <span className="mx-2 text-zinc-400 dark:text-zinc-600">→</span>
-            <span>{toChord.name}</span>
+            <ChordSymbol name={toChord.name} />
             {toConcertName && (
               <span className="ml-1 text-[13px] font-semibold text-amber-700 dark:text-amber-400">
-                ({toConcertName})
+                (<ChordSymbol name={toConcertName} />)
               </span>
             )}
           </h2>
@@ -361,7 +363,7 @@ export function DynamicFretboard({
             </marker>
           </defs>
 
-          {/* Fretboard Wood Base */}
+          {/* Fretboard Wood Base + Luthier Micro-Grain Texture */}
           <rect
             x={MARGIN_LEFT}
             y={MARGIN_TOP - 8}
@@ -372,6 +374,20 @@ export function DynamicFretboard({
             stroke={pal.woodStroke}
             strokeWidth={1.5}
           />
+          <g opacity={isDark ? 0.06 : 0.07} pointerEvents="none">
+            {[0.14, 0.31, 0.48, 0.67, 0.84].map((ratio) => (
+              <line
+                key={`grain-${ratio}`}
+                x1={MARGIN_LEFT + 6}
+                y1={MARGIN_TOP - 6 + (BOARD_H + 12) * ratio}
+                x2={MARGIN_LEFT + BOARD_W - 6}
+                y2={MARGIN_TOP - 6 + (BOARD_H + 12) * ratio}
+                stroke={isDark ? '#f4f4f5' : '#78350f'}
+                strokeWidth={1.2}
+                strokeDasharray="48 18 96 14"
+              />
+            ))}
+          </g>
 
           {/* Position Inlay Dots */}
           {Array.from({ length: numFrets }, (_, i) => {
@@ -447,27 +463,61 @@ export function DynamicFretboard({
             }
 
             return (
-              <line
-                key={`fret-${i}`}
-                x1={x}
-                y1={MARGIN_TOP - 8}
-                x2={x}
-                y2={MARGIN_TOP + BOARD_H + 8}
-                stroke={isLeftEdge ? pal.fretEdge : pal.fretWire}
-                strokeWidth={isLeftEdge ? 2.5 : 1.75}
-              />
+              <g key={`fret-${i}`}>
+                <line
+                  x1={x}
+                  y1={MARGIN_TOP - 8}
+                  x2={x}
+                  y2={MARGIN_TOP + BOARD_H + 8}
+                  stroke={isLeftEdge ? pal.fretEdge : pal.fretWire}
+                  strokeWidth={isLeftEdge ? 2.6 : 2.1}
+                />
+                <line
+                  x1={x - 0.6}
+                  y1={MARGIN_TOP - 7}
+                  x2={x - 0.6}
+                  y2={MARGIN_TOP + BOARD_H + 7}
+                  stroke="#ffffff"
+                  strokeWidth={0.7}
+                  opacity={isDark ? 0.22 : 0.48}
+                />
+              </g>
             );
           })}
 
-          {/* 6 Horizontal Guitar Strings (with real-time plucked highlight) */}
+          {/* 6 Horizontal Guitar Strings (Click any string to pluck individually) */}
           {[0, 1, 2, 3, 4, 5].map((sIdx) => {
             const y = yOfString(sIdx);
             const isActive = activeStringSet.has(sIdx);
             const thickness = 3.2 - sIdx * 0.4;
-            const isMuted = displayVoicing.frets[sIdx] === null;
+            const fretVal = displayVoicing.frets[sIdx];
+            const isMuted = fretVal === null;
+
+            const handlePluckSingle = () => {
+              if (fretVal === null) return;
+              audioEngine.playMidiNote(fretToMidi(sIdx, fretVal, capoFret), {
+                stringIdx: sIdx,
+                gain: 0.42,
+                bright: sIdx >= 3,
+              });
+            };
 
             return (
-              <g key={`str-${sIdx}`}>
+              <g
+                key={`str-${sIdx}`}
+                onClick={handlePluckSingle}
+                className={isMuted ? undefined : 'cursor-pointer'}
+              >
+                {/* Invisible wider hit zone for easy string click-to-pluck */}
+                {!isMuted && (
+                  <rect
+                    x={MARGIN_LEFT - 36}
+                    y={y - 12}
+                    width={BOARD_W + 36}
+                    height={24}
+                    fill="transparent"
+                  />
+                )}
                 <text
                   x={18}
                   y={y + 4}
@@ -865,6 +915,9 @@ export function DynamicFretboard({
           <span className="inline-flex items-center gap-1.5">
             <span className="h-2.5 w-2.5 rounded-full bg-rose-600" />
             {t.fretboard.legendThumb}
+          </span>
+          <span className="hidden text-zinc-400 dark:text-zinc-500 sm:inline">
+            · {tx.progressionExtras.clickStringHint}
           </span>
         </div>
       </div>

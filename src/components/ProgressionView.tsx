@@ -3,13 +3,19 @@ import {
   ArrowRight,
   BookmarkPlus,
   Check,
+  ChevronLeft,
+  ChevronRight,
   ClipboardPaste,
+  Copy,
   FolderHeart,
   Plus,
+  Printer,
   RotateCcw,
+  Share2,
   Sparkles,
   Trash2,
   Volume2,
+  Wand2,
 } from 'lucide-react';
 import type {
   AnnotationMode,
@@ -17,6 +23,7 @@ import type {
   KeyModeDef,
   ProgressionSlot,
   SavedPlaylist,
+  VoicingStrategy,
 } from '../types';
 import { CHORD_DB, resolveChordId } from '../data/chords';
 import {
@@ -33,6 +40,7 @@ import { shouldUseFlatsForConcertKey, transposeChordName } from '../data/musicTh
 import { audioEngine } from '../engine/audioEngine';
 import type { CircularDPOptimizationResult } from '../engine/kinematics';
 import { MiniChordSvg } from './MiniChordSvg';
+import { ChordSymbol } from './ChordSymbol';
 import { useI18n } from '../i18n/context';
 
 interface ProgressionViewProps {
@@ -41,14 +49,20 @@ interface ProgressionViewProps {
   capoFret: number;
   annotationMode: AnnotationMode;
   isDark: boolean;
+  stageMode?: boolean;
   slots: ProgressionSlot[];
   activeBridgeIdx: number;
   playingSlotIdx: number | null;
   dpResult: CircularDPOptimizationResult;
+  voicingStrategy: VoicingStrategy;
+  onVoicingStrategyChange: (strategy: VoicingStrategy) => void;
   playlists: SavedPlaylist[];
   onSelectBridge: (bridgeIdx: number) => void;
   onAddChordToQueue: (chordId: string, degree?: string, func?: HarmonicFunction) => void;
   onRemoveSlot: (slotIdx: number) => void;
+  onMoveSlot: (slotIdx: number, delta: -1 | 1) => void;
+  onDuplicateSlot: (slotIdx: number) => void;
+  onToggleSlotDuration: (slotIdx: number) => void;
   onChangeSlotVoicing: (slotIdx: number, voicingIdx: number) => void;
   onApplyTemplate: (templateId: string) => void;
   onApplyAiOptimal: () => void;
@@ -57,6 +71,10 @@ interface ProgressionViewProps {
   onSavePlaylist: (name: string) => void;
   onLoadPlaylist: (playlist: SavedPlaylist) => void;
   onDeletePlaylist: (id: string) => void;
+  onOpenCustomChord: () => void;
+  onShareLink: () => void;
+  shareCopied: boolean;
+  onPrintSheet: () => void;
 }
 
 const FUNC_STYLES: Record<
@@ -95,14 +113,20 @@ export function ProgressionView({
   capoFret,
   annotationMode,
   isDark,
+  stageMode = false,
   slots,
   activeBridgeIdx,
   playingSlotIdx,
   dpResult,
+  voicingStrategy,
+  onVoicingStrategyChange,
   playlists,
   onSelectBridge,
   onAddChordToQueue,
   onRemoveSlot,
+  onMoveSlot,
+  onDuplicateSlot,
+  onToggleSlotDuration,
   onChangeSlotVoicing,
   onApplyTemplate,
   onApplyAiOptimal,
@@ -111,9 +135,14 @@ export function ProgressionView({
   onSavePlaylist,
   onLoadPlaylist,
   onDeletePlaylist,
+  onOpenCustomChord,
+  onShareLink,
+  shareCopied,
+  onPrintSheet,
 }: ProgressionViewProps) {
   const {
     t,
+    tx,
     formatKeyName,
     getFuncLabel,
     getTemplateText,
@@ -271,7 +300,8 @@ export function ProgressionView({
 
   return (
     <div className="space-y-4">
-      {/* 1. 9-Key Selector + 8-Chord Diatonic Matrix (With Vertical Mini Chord Diagrams & Preserved Harmonic Tints) */}
+      {/* 1. 9-Key Selector + 8-Chord Diatonic Matrix (Hidden in Focus Stage Mode) */}
+      {!stageMode && (
       <section className="space-y-4 rounded-2xl border border-zinc-200/90 bg-white p-4 shadow-xs dark:border-zinc-800 dark:bg-[#141417] sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -388,7 +418,7 @@ export function ProgressionView({
                 >
                   <div className="flex items-baseline gap-1">
                     <span className="text-[16px] font-bold tracking-tight text-zinc-900 dark:text-zinc-50">
-                      {chord.name}
+                      <ChordSymbol name={chord.name} />
                     </span>
                     {concertName && (
                       <span className="text-[11px] font-semibold text-amber-800 dark:text-amber-400">
@@ -448,6 +478,7 @@ export function ProgressionView({
           </div>
         </div>
       </section>
+      )}
 
       {/* 2. AI Circular DP Progression Chain (With Live Vertical MiniChordSvg) + Custom Paste & Saved Playlists */}
       <section className="space-y-4 rounded-2xl border border-zinc-200/90 bg-white p-4 shadow-xs dark:border-zinc-800 dark:bg-[#141417] sm:p-5">
@@ -474,6 +505,31 @@ export function ProgressionView({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {/* 3-Mode Circular DP Strategy Switcher */}
+            <div
+              role="group"
+              aria-label={tx.progressionExtras.strategyLabel}
+              className="inline-flex items-center rounded-lg bg-zinc-100/95 p-0.5 dark:bg-zinc-800/80"
+            >
+              {(['smooth', 'beginner', 'voiceLeading'] as VoicingStrategy[]).map((st) => {
+                const active = voicingStrategy === st;
+                return (
+                  <button
+                    key={st}
+                    type="button"
+                    onClick={() => onVoicingStrategyChange(st)}
+                    className={`rounded-md px-2 py-1 text-[11px] font-semibold transition-colors ${
+                      active
+                        ? 'bg-white text-emerald-700 shadow-2xs ring-1 ring-zinc-200/80 dark:bg-zinc-900 dark:text-emerald-300 dark:ring-zinc-700'
+                        : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
+                    }`}
+                  >
+                    {tx.progressionExtras.strategies[st]}
+                  </button>
+                );
+              })}
+            </div>
+
             <button
               type="button"
               onClick={onApplyAiOptimal}
@@ -496,7 +552,7 @@ export function ProgressionView({
             <button
               type="button"
               onClick={onResetStandardVoicings}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-[13px] font-medium text-zinc-700 transition-colors hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-[12px] font-medium text-zinc-700 transition-colors hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
             >
               <RotateCcw className="h-3.5 w-3.5" />
               {t.progression.resetStandard}
@@ -504,8 +560,39 @@ export function ProgressionView({
 
             <button
               type="button"
+              onClick={onOpenCustomChord}
+              className="inline-flex items-center gap-1 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-[12px] font-medium text-zinc-700 transition-colors hover:border-emerald-300 hover:text-emerald-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:border-emerald-600 dark:hover:text-emerald-300"
+            >
+              <Wand2 className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+              {tx.progressionExtras.customChordBtn}
+            </button>
+
+            <button
+              type="button"
+              onClick={onShareLink}
+              className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[12px] font-medium transition-colors ${
+                shareCopied
+                  ? 'border-emerald-400 bg-emerald-50 text-emerald-700 dark:border-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-300'
+                  : 'border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800'
+              }`}
+            >
+              {shareCopied ? <Check className="h-3.5 w-3.5" /> : <Share2 className="h-3.5 w-3.5" />}
+              {shareCopied ? tx.progressionExtras.shareCopied : tx.progressionExtras.shareBtn}
+            </button>
+
+            <button
+              type="button"
+              onClick={onPrintSheet}
+              className="inline-flex items-center gap-1 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-[12px] font-medium text-zinc-700 transition-colors hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+            >
+              <Printer className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">{tx.progressionExtras.printBtn}</span>
+            </button>
+
+            <button
+              type="button"
               onClick={() => setShowPlaylistDrawer((v) => !v)}
-              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-[13px] font-medium transition-colors ${
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[12px] font-medium transition-colors ${
                 showPlaylistDrawer
                   ? 'border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-700/70 dark:bg-emerald-950/50 dark:text-emerald-300'
                   : 'border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800'
@@ -616,7 +703,7 @@ export function ProgressionView({
                   >
                     <div className="flex items-baseline gap-1.5">
                       <span className="text-[17px] font-bold tracking-tight text-zinc-900 dark:text-zinc-50">
-                        {chord.name}
+                        <ChordSymbol name={chord.name} />
                       </span>
                       {concertName && (
                         <span className="text-[12px] font-semibold text-amber-700 dark:text-amber-400">
@@ -635,6 +722,53 @@ export function ProgressionView({
                       className="mt-0.5 h-[146px] w-full max-w-[156px] select-none"
                     />
                   </button>
+
+                  {/* Slot Micro-Actions: Duration (1 Bar / ½ Bar) + Reorder + Duplicate */}
+                  <div className="mb-1.5 flex items-center justify-between gap-1">
+                    <button
+                      type="button"
+                      onClick={() => onToggleSlotDuration(idx)}
+                      title={tx.progressionExtras.toggleDurationTitle}
+                      className={`rounded-md border px-1.5 py-0.5 font-mono text-[10px] font-bold transition-colors ${
+                        slot.durationBars === 0.5
+                          ? 'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-600/70 dark:bg-amber-950/50 dark:text-amber-300'
+                          : 'border-zinc-200 bg-white text-zinc-600 hover:border-emerald-300 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-400'
+                      }`}
+                    >
+                      {slot.durationBars === 0.5
+                        ? tx.progressionExtras.halfBar
+                        : tx.progressionExtras.fullBar}
+                    </button>
+                    <div className="flex items-center gap-0.5">
+                      <button
+                        type="button"
+                        disabled={idx === 0}
+                        onClick={() => onMoveSlot(idx, -1)}
+                        title={tx.progressionExtras.moveLeftTitle}
+                        className="rounded p-0.5 text-zinc-400 hover:bg-zinc-200/70 hover:text-zinc-800 disabled:opacity-25 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+                      >
+                        <ChevronLeft className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={idx === slots.length - 1}
+                        onClick={() => onMoveSlot(idx, 1)}
+                        title={tx.progressionExtras.moveRightTitle}
+                        className="rounded p-0.5 text-zinc-400 hover:bg-zinc-200/70 hover:text-zinc-800 disabled:opacity-25 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+                      >
+                        <ChevronRight className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={slots.length >= SAFE_MAX_PROGRESSION_SLOTS}
+                        onClick={() => onDuplicateSlot(idx)}
+                        title={tx.progressionExtras.duplicateTitle}
+                        className="rounded p-0.5 text-zinc-400 hover:bg-zinc-200/70 hover:text-emerald-700 disabled:opacity-25 dark:hover:bg-zinc-800 dark:hover:text-emerald-300"
+                      >
+                        <Copy className="h-3 w-3" />
+                      </button>
+                    </div>
+                  </div>
 
                   {/* Voicing Variant Switcher */}
                   {chord.voicings.length > 1 ? (
